@@ -1,0 +1,10 @@
+{
+  "name": "Kerbside",
+  "short_name": "Kerbside",
+  "description": "Community alerts for walkers, bike riders and wheelchair users.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#00463c",
+  "theme_color": "#00463c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

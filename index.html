@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kerbside</title>
+<meta name="description" content="Community alerts for walkers, bike riders and wheelchair users: broken lifts, closed footpaths, construction and magpie swooping zones.">
+<meta name="theme-color" content="#00463c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header id="top">
+  <h1>Kerbside</h1>
+  <div class="modes" role="radiogroup" aria-label="How are you getting around?">
+    <button id="mode-walk" data-mode="walk" role="radio">Walk</button>
+    <button id="mode-bike" data-mode="bike" role="radio">Bike</button>
+    <button id="mode-wheelchair" data-mode="wheelchair" role="radio">Wheelchair</button>
+  </div>
+</header>
+
+<!-- Proximity warning banner -->
+<div id="banner" hidden role="alert">
+  <div class="pin" id="banner-pin"></div>
+  <div class="banner-text"><strong id="banner-title"></strong><span id="banner-sub"></span></div>
+  <div class="banner-actions">
+    <button id="banner-yes">Still there</button>
+    <button id="banner-no">Gone</button>
+  </div>
+</div>
+
+<main>
+  <div id="map" aria-label="Map of alerts"></div>
+  <div id="crosshair" hidden aria-hidden="true"></div>
+
+  <div class="fabs">
+    <button id="btn-locate" class="fab small" aria-label="Centre on my location">Me</button>
+    <button id="btn-trip" class="fab trip">Start trip</button>
+    <button id="btn-report" class="fab report">Report</button>
+  </div>
+  <div id="trip-hud" hidden><span id="hud-km">0.00 km</span><span id="hud-time">0:00</span></div>
+
+  <!-- Bottom sheets -->
+  <section id="sheet-report" class="sheet" hidden>
+    <h2>What's here?</h2>
+    <p class="hint">Move the map so the crosshair sits on the spot, then pick one.</p>
+    <div id="type-grid" class="type-grid"></div>
+    <label for="report-note">Details (optional)</label>
+    <textarea id="report-note" rows="2" placeholder="e.g. Lift at platform 2, use the ramp on Ann St"></textarea>
+    <div class="row">
+      <button id="report-cancel" class="ghost">Cancel</button>
+      <button id="report-send" class="primary" disabled>Post alert</button>
+    </div>
+  </section>
+
+  <section id="sheet-alerts" class="sheet" hidden>
+    <h2>Alerts near you</h2>
+    <label class="check"><input type="checkbox" id="only-mine"> Only show what affects my mode</label>
+    <ul id="alert-list" class="list"></ul>
+  </section>
+
+  <section id="sheet-profile" class="sheet" hidden>
+    <div class="profile-head">
+      <div>
+        <label for="p-name">Your name</label>
+        <input id="p-name" type="text" maxlength="40" placeholder="Name">
+      </div>
+      <label class="check"><input type="checkbox" id="p-voice"> Spoken alerts</label>
+    </div>
+    <div class="big-stat"><span id="s-km">0.0</span> km travelled</div>
+    <div id="mode-bars" class="bars"></div>
+    <div class="stats">
+      <div><b id="s-trips">0</b>trips</div>
+      <div><b id="s-reports">0</b>alerts posted</div>
+      <div><b id="s-votes">0</b>alerts checked</div>
+    </div>
+    <h3>Badges</h3>
+    <ul id="badges" class="badges"></ul>
+    <h3>Recent trips</h3>
+    <ul id="trip-list" class="list"></ul>
+    <h3>Testing</h3>
+    <p class="hint">No GPS on this device? Run a pretend trip past the sample alerts.</p>
+    <div class="row">
+      <button id="btn-sim" class="ghost">Simulate a trip</button>
+      <button id="btn-reset" class="ghost danger">Reset all data</button>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button id="tab-map" data-tab="map" aria-current="page">Map</button>
+  <button id="tab-alerts" data-tab="alerts">Alerts <span id="alert-count"></span></button>
+  <button id="tab-profile" data-tab="profile">Profile</button>
+</nav>
+
+<div id="toast" role="status" hidden></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
