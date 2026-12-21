@@ -10,7 +10,11 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.alerts) return s;
+      if (s && s.alerts) {
+        // Moved from the Brisbane demo: swap old sample alerts for the new ones.
+        if (s.alerts.some(a => a.source === 'sample' && a.lat > -30)) s.alerts = s.alerts.filter(a => a.source !== 'sample').concat(sampleAlerts());
+        return s;
+      }
     } catch (e) { /* storage unavailable or corrupt: start fresh */ }
     return {
       alerts: sampleAlerts(),
@@ -194,6 +198,7 @@
       map.panTo(p, { animate: true });
       checkNearby(p);
     }
+    if (!myPos && !trip) map.setView(p, 16); // first fix: jump to where you are
     myPos = p;
   }
 

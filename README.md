@@ -14,7 +14,7 @@ Like Waze, but for people walking, riding bikes or using wheelchairs. People rep
 - **Profile**: name, total km, km per mode, trips, alerts posted, alerts checked, badges, recent trips.
 - **Simulate a trip** (Profile tab) for testing on a computer with no GPS.
 
-Everything is saved **only on the device** for now (browser localStorage). The sample alerts are in Brisbane CBD.
+Everything is saved **only on the device** for now (browser localStorage). The sample alerts are made-up examples around Gregory Hills NSW. If your phone shares its location, the map jumps to where you are, so it works anywhere in Sydney (or beyond).
 
 ## Run it
 

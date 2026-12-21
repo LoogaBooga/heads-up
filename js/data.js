@@ -34,10 +34,11 @@ const ICONS = {
   other: '<path d="M12 5v9" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="18.5" r="1.8" fill="#fff"/>',
 };
 
-// Map starts here until the device shares its location (Brisbane CBD).
-const DEFAULT_CENTRE = [-27.4705, 153.0260];
+// Map starts here until the device shares its location (Gregory Hills NSW).
+const DEFAULT_CENTRE = [-34.0300, 150.7700];
 
 // Sample alerts so the map isn't empty on first open. Marked source: 'sample'.
+// Positions are approximate examples, not real reports.
 function sampleAlerts() {
   const now = Date.now(), day = 864e5;
   const mk = (type, lat, lng, note, ageDays) => ({
@@ -47,20 +48,20 @@ function sampleAlerts() {
     up: 1, down: 0, source: 'sample', by: 'Sample',
   });
   return [
-    mk('lift',    -27.4659, 153.0262, 'Lift between street level and platform 4 out of order. Nearest step-free entry is on Ann St.', 0.5),
-    mk('closed',  -27.4693, 153.0236, 'Footpath fenced off for crane works, cross to the other side.', 1),
-    mk('works',   -27.4722, 153.0275, 'Narrowed to about 80 cm next to scaffolding.', 2),
-    mk('magpie',  -27.4748, 153.0233, 'Swooping near the big fig tree, mostly mornings.', 3),
-    mk('ramp',    -27.4710, 153.0300, 'Kerb ramp blocked by a parked delivery van.', 0.1),
-    mk('toilet',  -27.4685, 153.0302, 'Accessible toilet locked, sign says cleaning.', 0.3),
-    mk('surface', -27.4733, 153.0245, 'Tree roots have lifted the pavers.', 6),
-    mk('bikelane',-27.4767, 153.0280, 'Bins out across the bike lane.', 0.2),
+    mk('lift',    -34.0288, 150.7712, 'Lift from the car park to the shops is out of order. Use the ramp at the other entrance.', 0.5),
+    mk('closed',  -34.0312, 150.7676, 'Footpath fenced off for new house build, cross to the other side.', 1),
+    mk('works',   -34.0276, 150.7684, 'Driveway works, path narrowed to about 80 cm.', 2),
+    mk('magpie',  -34.0330, 150.7720, 'Swooping near the park trees, mostly mornings.', 3),
+    mk('ramp',    -34.0298, 150.7742, 'Kerb ramp blocked by a parked ute.', 0.1),
+    mk('toilet',  -34.0294, 150.7722, 'Accessible toilet locked, sign says cleaning.', 0.3),
+    mk('surface', -34.0320, 150.7695, 'Cracked concrete slab sticking up about 3 cm.', 6),
+    mk('bikelane',-34.0265, 150.7720, 'Bins out across the shared path.', 0.2),
   ];
 }
 
 // A short loop through the sample alerts, used by "Simulate a trip".
 const SIM_ROUTE = [
-  [-27.4655, 153.0255], [-27.4668, 153.0262], [-27.4685, 153.0270], [-27.4692, 153.0240],
-  [-27.4705, 153.0250], [-27.4720, 153.0270], [-27.4735, 153.0250], [-27.4748, 153.0236],
-  [-27.4760, 153.0255], [-27.4766, 153.0278], [-27.4740, 153.0295], [-27.4712, 153.0298],
+  [-34.0262, 150.7700], [-34.0272, 150.7690], [-34.0285, 150.7700], [-34.0300, 150.7690],
+  [-34.0310, 150.7680], [-34.0325, 150.7700], [-34.0335, 150.7722], [-34.0315, 150.7740],
+  [-34.0300, 150.7748], [-34.0290, 150.7730], [-34.0280, 150.7718], [-34.0268, 150.7725],
 ];
