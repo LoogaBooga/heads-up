@@ -1,10 +1,11 @@
 {
-  "name": "Kerbside",
-  "short_name": "Kerbside",
-  "description": "Community alerts for walkers, bike riders and wheelchair users.",
+  "name": "Heads Up!",
+  "short_name": "Heads Up!",
+  "description": "Walking, bike and wheelchair GPS with community alerts.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#00463c",
-  "theme_color": "#00463c",
+  "orientation": "portrait",
+  "background_color": "#f5f7fc",
+  "theme_color": "#4c7dff",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

@@ -3,77 +3,121 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kerbside</title>
-<meta name="claude:search" content="A mobile map app, like a community traffic-alert app but for footpaths, for people walking, riding bikes or using wheelchairs. People report broken lifts, closed footpaths, construction and magpie swooping zones, confirm or clear alerts, and get warnings as they travel. A profile tracks kilometres, trips and badges. Deep green header, coloured round alert pins, bottom tabs.">
-
-<meta name="description" content="Community alerts for walkers, bike riders and wheelchair users: broken lifts, closed footpaths, construction and magpie swooping zones.">
-<meta name="theme-color" content="#00463c">
+<title>Heads Up!</title>
+<meta name="claude:search" content="A friendly GPS navigation app for people walking, riding bikes or using wheelchairs. Search for a place, get a route with turn-by-turn directions and a 3D arrow, and get warned on approach about broken lifts, closed footpaths, construction and magpie swooping zones that others reported. A profile tracks kilometres, trips and badges. Soft rounded design with cute emoji alert bubbles.">
+<meta name="description" content="Walking, bike and wheelchair GPS with community alerts: broken lifts, closed footpaths, construction and magpie swooping zones.">
+<meta name="theme-color" content="#4c7dff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<header id="top">
-  <h1>Kerbside</h1>
-  <div class="modes" role="radiogroup" aria-label="How are you getting around?">
-    <button id="mode-walk" data-mode="walk" role="radio">Walk</button>
-    <button id="mode-bike" data-mode="bike" role="radio">Bike</button>
-    <button id="mode-wheelchair" data-mode="wheelchair" role="radio">Wheelchair</button>
-  </div>
-</header>
-
-<!-- Proximity warning banner -->
-<div id="banner" hidden role="alert">
-  <div class="pin" id="banner-pin"></div>
-  <div class="banner-text"><strong id="banner-title"></strong><span id="banner-sub"></span></div>
-  <div class="banner-actions">
-    <button id="banner-yes">Still there</button>
-    <button id="banner-no">Gone</button>
-  </div>
-</div>
-
 <main>
-  <div id="map" aria-label="Map of alerts"></div>
+  <div id="map" aria-label="Map"></div>
   <div id="crosshair" hidden aria-hidden="true"></div>
 
+  <!-- Search -->
+  <form id="search" role="search" autocomplete="off">
+    <input id="q" type="search" placeholder="Where to?" aria-label="Where do you want to go?" enterkeyhint="search">
+    <button id="q-go" type="submit" aria-label="Search">🔎</button>
+    <ul id="results" hidden></ul>
+  </form>
+
+  <!-- Turn-by-turn card -->
+  <div id="turn" hidden>
+    <div id="turn-arrow" class="turn-arrow">⬆️</div>
+    <div class="turn-text"><b id="turn-dist">0 m</b><span id="turn-text">Head off</span></div>
+  </div>
+
+  <!-- Approach warning -->
+  <div id="banner" hidden role="alert">
+    <div id="banner-bubble" class="bubble big"></div>
+    <div class="banner-text"><b id="banner-title"></b><span id="banner-sub"></span></div>
+    <div class="banner-actions">
+      <button id="banner-yes">👍 Still there</button>
+      <button id="banner-no">👋 Gone</button>
+    </div>
+  </div>
+
+  <div id="trip-hud" hidden><span id="hud-km">0.00 km</span><span id="hud-time">0:00</span></div>
+
   <div class="fabs">
-    <button id="btn-locate" class="fab small" aria-label="Centre on my location">Me</button>
+    <button id="btn-locate" class="fab round" aria-label="Follow my location">📍</button>
     <button id="btn-trip" class="fab trip">Start trip</button>
     <button id="btn-report" class="fab report">Report</button>
   </div>
-  <div id="trip-hud" hidden><span id="hud-km">0.00 km</span><span id="hud-time">0:00</span></div>
 
-  <!-- Bottom sheets -->
+  <!-- Navigation bar -->
+  <div id="navbar" hidden>
+    <div><b id="nav-eta">--:--</b><span>arrive</span></div>
+    <div><b id="nav-left">0 km</b><span>to go</span></div>
+    <div><b id="nav-min">0 min</b><span>left</span></div>
+    <button id="nav-end">End</button>
+  </div>
+
+  <!-- Route preview -->
+  <section id="sheet-route" class="sheet" hidden>
+    <h2 id="route-title">Route</h2>
+    <p id="route-sum" class="hint"></p>
+    <ul id="route-alerts" class="list"></ul>
+    <div class="row">
+      <button id="route-cancel" class="ghost">Cancel</button>
+      <button id="route-sim" class="ghost">Simulate</button>
+      <button id="route-go" class="primary">Go</button>
+    </div>
+  </section>
+
+  <!-- Report -->
   <section id="sheet-report" class="sheet" hidden>
     <h2>What's here?</h2>
-    <p class="hint">Move the map so the crosshair sits on the spot, then pick one.</p>
+    <p id="report-hint" class="hint">Move the map so the circle sits on the spot, then pick one.</p>
     <div id="type-grid" class="type-grid"></div>
     <label for="report-note">Details (optional)</label>
-    <textarea id="report-note" rows="2" placeholder="e.g. Lift at platform 2, use the ramp on Ann St"></textarea>
+    <textarea id="report-note" rows="2" placeholder="e.g. Lift to the car park, use the ramp at the other entrance"></textarea>
     <div class="row">
       <button id="report-cancel" class="ghost">Cancel</button>
       <button id="report-send" class="primary" disabled>Post alert</button>
     </div>
   </section>
 
+  <!-- Alerts -->
   <section id="sheet-alerts" class="sheet" hidden>
-    <h2>Alerts near you</h2>
-    <label class="check"><input type="checkbox" id="only-mine"> Only show what affects my mode</label>
+    <h2>Alerts nearby</h2>
+    <label class="check"><input type="checkbox" id="only-mine" checked> Only what affects how I get around</label>
     <ul id="alert-list" class="list"></ul>
   </section>
 
+  <!-- Profile -->
   <section id="sheet-profile" class="sheet" hidden>
-    <div class="profile-head">
-      <div>
-        <label for="p-name">Your name</label>
-        <input id="p-name" type="text" maxlength="40" placeholder="Name">
-      </div>
-      <label class="check"><input type="checkbox" id="p-voice"> Spoken alerts</label>
+    <label for="p-name">Your name</label>
+    <input id="p-name" type="text" maxlength="40" placeholder="Name">
+
+    <h3>How do you get around?</h3>
+    <div class="choice" id="modes">
+      <button id="mode-walk" data-mode="walk"><span>🚶</span>Walking</button>
+      <button id="mode-bike" data-mode="bike"><span>🚲</span>Bike</button>
+      <button id="mode-wheelchair" data-mode="wheelchair"><span>🧑‍🦽</span>Wheelchair</button>
     </div>
+
+    <h3>Map view</h3>
+    <div class="choice two" id="views">
+      <button id="view-3d" data-view="3d"><span>🏙️</span>3D tilted</button>
+      <button id="view-2d" data-view="2d"><span>🗺️</span>Flat 2D</button>
+    </div>
+
+    <h3>Alerts</h3>
+    <label for="p-warn">Warn me when an alert is this far ahead</label>
+    <select id="p-warn">
+      <option value="100">100 m</option>
+      <option value="200">200 m</option>
+      <option value="300">300 m</option>
+      <option value="400">400 m</option>
+    </select>
+    <label class="check"><input type="checkbox" id="p-voice"> Spoken directions and alerts</label>
+
     <div class="big-stat"><span id="s-km">0.0</span> km travelled</div>
     <div id="mode-bars" class="bars"></div>
     <div class="stats">
@@ -86,7 +130,7 @@
     <h3>Recent trips</h3>
     <ul id="trip-list" class="list"></ul>
     <h3>Testing</h3>
-    <p class="hint">No GPS on this device? Run a pretend trip past the sample alerts.</p>
+    <p class="hint">No GPS on this device? Run a pretend trip past the sample alerts, or search a place and tap Simulate.</p>
     <div class="row">
       <button id="btn-sim" class="ghost">Simulate a trip</button>
       <button id="btn-reset" class="ghost danger">Reset all data</button>
@@ -95,15 +139,16 @@
 </main>
 
 <nav id="tabs">
-  <button id="tab-map" data-tab="map" aria-current="page">Map</button>
-  <button id="tab-alerts" data-tab="alerts">Alerts <span id="alert-count"></span></button>
-  <button id="tab-profile" data-tab="profile">Profile</button>
+  <button id="tab-map" data-tab="map" aria-current="page"><span>🗺️</span>Map</button>
+  <button id="tab-alerts" data-tab="alerts"><span>🔔</span>Alerts <i id="alert-count"></i></button>
+  <button id="tab-profile" data-tab="profile"><span>🙂</span>Profile</button>
 </nav>
 
 <div id="toast" role="status" hidden></div>
 
-<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/maplibre/maplibre-gl.js"></script>
 <script src="js/data.js"></script>
+<script src="js/geo.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

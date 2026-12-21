@@ -1,27 +1,41 @@
-# Kerbside
+# Heads Up!
 
 Like Waze, but for people walking, riding bikes or using wheelchairs. People report problems on the footpath and the app warns everyone heading that way.
 
-*Kerbside is a working name. Rename it whenever you like.*
+Walking, bike and wheelchair GPS with community alerts.
 
-## What works now (prototype)
+## What works now
 
-- **Map of alerts**: lift/elevator out, ramp or kerb cut blocked, footpath closed, accessible toilet closed, construction, uneven surface, **magpie swooping zones** (drawn as a 150 m circle), flooding, bike lane blocked, other.
-- **Travel mode**: Walk / Bike / Wheelchair. Alerts that don't affect your mode fade out. In Wheelchair mode, barriers (lift out, ramp blocked, path closed, toilet closed) show in red and sort to the top of the list.
-- **Report**: tap Report, move the map so the crosshair is on the spot, pick a type, add a note.
-- **Waze-style checking**: anyone can tap "Still there" (keeps it alive longer) or "Gone". When more people say gone than still there, it disappears. Every alert also expires on its own (lifts after 3 days, construction after 14, magpie zones after 6 weeks).
-- **Trips**: Start trip uses GPS to measure distance. As you approach an alert for your mode (within 120 m) you get a banner, a vibration, and optionally a spoken warning.
-- **Profile**: name, total km, km per mode, trips, alerts posted, alerts checked, badges, recent trips.
-- **Simulate a trip** (Profile tab) for testing on a computer with no GPS.
+- **Real GPS navigation**: type where you want to go, get a walking, bike or **wheelchair** route with turn-by-turn directions, spoken instructions, arrival time, automatic re-routing when you go off course, and arrival detection.
+- **Routes avoid reported barriers** (lift out, ramp blocked, footpath closed) for your travel mode.
+- **GPS arrow** like a car sat-nav, in **3D tilted** or **flat 2D** view (choose in Profile). The map turns to face the way you're heading; uses the phone compass when you're standing still.
+- **Alerts with emoji bubbles**: 🛗 lift out, ♿ ramp blocked, ⛔ footpath closed, 🚻 accessible toilet closed, 🚧 construction, 🕳️ uneven path, 🐦 magpie swooping zone (drawn as a 150 m circle), 💧 flooding, 🚲 bike path blocked, ❗ other.
+- **Warnings only on approach**: an alert pops up once, when it's ahead of you (on your route, or in the direction you're heading and getting closer) and within your warning distance (default 200 m; 100 to 400 m in Profile).
+- **Waze-style checking**: tap 👍 Still there or 👋 Gone. When more people say gone, it disappears. Alerts also expire on their own.
+- **Report**: when you're moving it reports right where you are; otherwise move the map under the circle.
+- **Profile**: travel mode, map view, warning distance, voice on/off, total km, km per mode, trips, badges.
+- **Simulate**: search a place, then tap Simulate to watch a pretend trip (for testing on a computer).
 
-Everything is saved **only on the device** for now (browser localStorage). The sample alerts are made-up examples around Gregory Hills NSW. If your phone shares its location, the map jumps to where you are, so it works anywhere in Sydney (or beyond).
+Everything is saved **only on the device** for now (browser localStorage). The sample alerts are made-up examples around Gregory Hills NSW. If your phone shares its location, the map jumps to where you are.
+
+## Services used (all free, no keys)
+
+| What | Service | Notes |
+|---|---|---|
+| Map | OpenFreeMap (tiles.openfreemap.org) | OpenStreetMap data, 3D buildings |
+| Search as you type | Photon (photon.komoot.io) | |
+| Search on Enter | Nominatim (nominatim.openstreetmap.org) | Max 1 request per second; fine for testing, not for a big public launch |
+| Directions | Valhalla (valhalla1.openstreetmap.de) | Has a wheelchair profile and can avoid points |
+| Backup directions | OSRM (routing.openstreetmap.de) | Walking and bike only |
+
+These public servers are run by volunteers and are meant for light use. Before a big public launch, move to a paid plan (e.g. Stadia Maps, MapTiler, or your own Valhalla server).
 
 ## Run it
 
 It's plain HTML/CSS/JavaScript, no build step.
 
 ```bash
-cd kerbside
+cd heads-up
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
@@ -34,16 +48,17 @@ GPS only works over `https://` (or localhost). The easiest way to try it on your
 |---|---|
 | `index.html` | Screen layout |
 | `css/style.css` | Look and feel |
-| `js/data.js` | Alert types, icons, how long each lasts, sample alerts |
-| `js/app.js` | Map, reporting, voting, trip tracking, profile |
-| `vendor/leaflet/` | Leaflet map library (BSD licence) |
+| `js/data.js` | Alert types, emoji, how long each lasts, sample alerts |
+| `js/geo.js` | Distance maths, address search, directions |
+| `js/app.js` | Map, GPS arrow, navigation, alerts, reporting, profile |
+| `vendor/maplibre/` | MapLibre map library (BSD licence) |
 
-Map tiles: © OpenStreetMap contributors, © CARTO. Check CARTO's terms before a public launch, or switch to a paid tile provider (MapTiler, Stadia, Mapbox).
+Map data © OpenStreetMap contributors.
 
 ## Roadmap
 
 1. **Shared alerts + accounts.** Right now alerts don't leave your phone. Add a backend (Supabase or Firebase) so everyone sees the same alerts, and real sign-in for profiles.
-2. **Accessible routing.** Plan routes that avoid reported barriers (OpenRouteService has a wheelchair profile).
+2. **Better wheelchair routing.** Add kerb heights, slopes and surface data; let users set their limits.
 3. **Official data.** Pull in lift outages from transport operators, council roadworks feeds, and magpie maps where available.
 4. **Moderation.** Rate limits, reporting abuse, trust scores for reporters.
 5. **Native app.** Wrap with Capacitor (or rebuild in React Native) for App Store / Play Store, background location and push notifications.
