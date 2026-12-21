@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Heads Up!</title>
-<meta name="claude:search" content="A friendly GPS navigation app for people walking, riding bikes or using wheelchairs. Search for a place, get a route with turn-by-turn directions and a 3D arrow, and get warned on approach about hazards, broken lifts and escalators, blocked footpaths and steep or uneven surfaces that others reported. A profile tracks kilometres, trips and badges. Soft rounded design with cute emoji alert bubbles.">
+<meta name="claude:search" content="A friendly GPS navigation app for people walking, riding bikes or using wheelchairs. Search for a place, get a route with turn-by-turn directions and a 3D arrow, and get warned on approach about hazards, broken lifts and escalators, blocked footpaths and steep or uneven surfaces that others reported. Opens with an animated footpath loading screen and a fly-in from the sky. Soft rounded design with matching cartoon icons.">
 <meta name="description" content="Walking, bike and wheelchair GPS with community alerts: hazards, broken lifts and escalators, blocked footpaths, steep or uneven surfaces.">
-<meta name="theme-color" content="#4c7dff">
+<meta name="theme-color" content="#0a5cff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Heads Up!">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
@@ -17,20 +20,34 @@
 
 <main>
   <div id="map" aria-label="Map"></div>
-  <div id="loading" role="status"><div class="spinner" aria-hidden="true"></div><span>Loading map and reports...</span></div>
-  <div id="success" hidden role="status"><div class="check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b>Report posted</b></div>
-  <div id="crosshair" hidden aria-hidden="true"></div>
+
+  <!-- Loading: the footpath draws in under the walker, and loops while we wait -->
+  <div id="loading" role="status">
+    <svg class="scene" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="45" cy="29" r="7" fill="#fff"/>
+      <path d="M45.5 41 40 60" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+      <path d="M40 60l-7 10-8.5 8.5M40 60l8 8 3 12.5M44 43.5l-8.5 4.5-4.5 9M46.5 43.5l6 7.5 8.5 2.5" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path class="lpin" d="M72 9.5a12.5 12.5 0 0 1 12.5 12.5c0 7.8-7.5 14.2-12.5 21.5C67 36.2 59.5 29.8 59.5 22A12.5 12.5 0 0 1 72 9.5Z" fill="#fff"/>
+      <path class="lpin" d="M72 15.5v9" stroke="#0a5cff" stroke-width="4" stroke-linecap="round"/><circle class="lpin" cx="72" cy="30.5" r="2.4" fill="#0a5cff"/>
+      <path class="path" pathLength="100" d="M19 85.5C45 85 78 80.5 81.5 72.5 84 66.5 75 63 62 62.5" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+    </svg>
+    <b>Heads Up!</b>
+    <span>Loading the map...</span>
+  </div>
 
   <!-- Search -->
   <form id="search" role="search" autocomplete="off">
-    <input id="q" type="search" placeholder="Where to?" aria-label="Where do you want to go?" enterkeyhint="search">
-    <button id="q-go" type="submit" aria-label="Search">🔎</button>
+    <div class="q-wrap">
+      <input id="q" type="search" aria-label="Where to?" enterkeyhint="search">
+      <span id="q-ph" aria-hidden="true">Where to?</span>
+    </div>
+    <button id="q-go" type="submit" aria-label="Search"></button>
     <ul id="results" hidden></ul>
   </form>
 
   <!-- Turn-by-turn card -->
   <div id="turn" hidden>
-    <div id="turn-arrow" class="turn-arrow">⬆️</div>
+    <div id="turn-arrow" class="turn-arrow"></div>
     <div class="turn-text"><b id="turn-dist">0 m</b><span id="turn-text">Head off</span></div>
   </div>
 
@@ -39,18 +56,18 @@
     <div id="banner-bubble" class="bubble big"></div>
     <div class="banner-text"><b id="banner-title"></b><span id="banner-sub"></span></div>
     <div class="banner-actions">
-      <button id="banner-yes">👍 Still there</button>
-      <button id="banner-no">👋 Gone</button>
+      <button id="banner-yes">Still there</button>
+      <button id="banner-no">Not there</button>
     </div>
+    <small id="banner-hint" hidden></small>
   </div>
-
-  <div id="trip-hud" hidden><span id="hud-km">0.00 km</span><span id="hud-time">0:00</span></div>
 
   <div class="fabs">
-    <button id="btn-locate" class="fab round" aria-label="Follow my location">📍</button>
-    <button id="btn-trip" class="fab trip">Start trip</button>
+    <button id="btn-locate" class="fab round" aria-label="Follow my location"></button>
     <button id="btn-report" class="fab report">Report</button>
   </div>
+
+  <div id="success" hidden role="status"><div class="check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b>Report posted</b></div>
 
   <!-- Navigation bar -->
   <div id="navbar" hidden>
@@ -75,7 +92,7 @@
   <!-- Report -->
   <section id="sheet-report" class="sheet" hidden>
     <h2>What's here?</h2>
-    <p id="report-hint" class="hint">Move the map so the circle sits on the spot, then pick one.</p>
+    <p class="hint">Your report goes exactly where you're standing.</p>
     <div id="type-grid" class="type-grid"></div>
     <div id="sub-step" class="step" hidden>
       <h3>What's blocking it?</h3>
@@ -90,7 +107,7 @@
     </div>
     <div class="row">
       <button id="report-cancel" class="ghost">Cancel</button>
-      <button id="report-send" class="primary" disabled>Post alert</button>
+      <button id="report-send" class="primary" disabled>Post report</button>
     </div>
   </section>
 
@@ -108,15 +125,15 @@
 
     <h3>How do you get around?</h3>
     <div class="choice" id="modes">
-      <button id="mode-walk" data-mode="walk"><span>🚶</span>Walking</button>
-      <button id="mode-bike" data-mode="bike"><span>🚲</span>Bike</button>
-      <button id="mode-wheelchair" data-mode="wheelchair"><span>🧑‍🦽</span>Wheelchair</button>
+      <button id="mode-walk" data-mode="walk" data-icon="walk">Walking</button>
+      <button id="mode-bike" data-mode="bike" data-icon="bike">Bike</button>
+      <button id="mode-wheelchair" data-mode="wheelchair" data-icon="wheelchair">Wheelchair</button>
     </div>
 
     <h3>Map view</h3>
     <div class="choice two" id="views">
-      <button id="view-3d" data-view="3d"><span>🏙️</span>3D tilted</button>
-      <button id="view-2d" data-view="2d"><span>🗺️</span>Flat 2D</button>
+      <button id="view-3d" data-view="3d" data-icon="city">3D tilted</button>
+      <button id="view-2d" data-view="2d" data-icon="map">Flat 2D</button>
     </div>
 
     <h3>Alerts</h3>
@@ -130,34 +147,34 @@
     <label class="check"><input type="checkbox" id="p-voice"> Spoken directions and alerts</label>
 
     <div class="big-stat"><span id="s-km">0.0</span> km travelled</div>
+    <p class="hint small">Counted automatically while the app is open.</p>
     <div id="mode-bars" class="bars"></div>
     <div class="stats">
-      <div><b id="s-trips">0</b>trips</div>
-      <div><b id="s-reports">0</b>alerts posted</div>
-      <div><b id="s-votes">0</b>alerts checked</div>
+      <div><b id="s-routes">0</b>routes finished</div>
+      <div><b id="s-reports">0</b>reports posted</div>
+      <div><b id="s-votes">0</b>reports checked</div>
     </div>
     <h3>Badges</h3>
     <ul id="badges" class="badges"></ul>
-    <h3>Recent trips</h3>
-    <ul id="trip-list" class="list"></ul>
     <h3>Testing</h3>
-    <p class="hint">No GPS on this device? Run a pretend trip past the sample alerts, or search a place and tap Simulate.</p>
+    <p class="hint">No GPS on this device? Pretend to walk past the sample reports, or search a place and tap Simulate.</p>
     <div class="row">
-      <button id="btn-sim" class="ghost">Simulate a trip</button>
+      <button id="btn-sim" class="ghost">Simulate a walk</button>
       <button id="btn-reset" class="ghost danger">Reset all data</button>
     </div>
   </section>
 </main>
 
 <nav id="tabs">
-  <button id="tab-map" data-tab="map" aria-current="page"><span>🗺️</span>Map</button>
-  <button id="tab-alerts" data-tab="alerts"><span>🔔</span>Alerts <i id="alert-count"></i></button>
-  <button id="tab-profile" data-tab="profile"><span>🙂</span>Profile</button>
+  <button id="tab-map" data-tab="map" data-icon="map" aria-current="page">Map</button>
+  <button id="tab-alerts" data-tab="alerts" data-icon="bell">Alerts <i id="alert-count"></i></button>
+  <button id="tab-profile" data-tab="profile" data-icon="face">Profile</button>
 </nav>
 
 <div id="toast" role="status" hidden></div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/geo.js"></script>
 <script src="js/app.js"></script>

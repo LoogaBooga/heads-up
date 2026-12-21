@@ -1,30 +1,30 @@
 // Report types and sample data. These five are the only types users can report.
 
-// emoji: shown in the alert bubble.  bg: soft bubble colour.
+// icon: picture in the alert bubble (see icons.js).  bg: soft bubble colour.
 // modes: which travellers get warned about it.
 // barrier: true = can make a route impassable (routes try to avoid these).
 // photo: true = the reporter can attach a photo.
 // subtypes: a second step in the report picker; the choice is saved as the sub-type.
-// notThereOnly: other users only get "Not there" (no "Still there"/"Fixed"), and it never
-//   expires on its own. Every other type gets "Still there"/"Fixed" and expires after
+// notThereOnly: other users only get "Not there" (no "Still there"), and it never expires
+//   on its own. Every other type gets "Still there"/"Not there" and expires after
 //   STALE_DAYS without a "Still there".
 const ALL = ['wheelchair', 'walk', 'bike'];
-const ESCALATOR = '<svg viewBox="0 0 24 24"><path d="M3 19h4l9-11h5" fill="none" stroke="#2b2f45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="5.5" r="2" fill="#2b2f45"/><path d="M9 9v4.5" stroke="#2b2f45" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const TYPES = {
-  hazard:    { label: 'Hazard',                  emoji: '⚠️', bg: '#fff0cc', modes: ALL, barrier: false, photo: true },
-  lift:      { label: 'Lift out of order',       emoji: '🛗', bg: '#ffe1e1', modes: ALL, barrier: true },
-  blocked:   { label: 'Footpath blocked',        emoji: '⛔', bg: '#ffe1e1', modes: ALL, barrier: true,
-               subtypes: { hazard: { label: 'Hazard', emoji: '⚠️' }, cars: { label: 'Cars', emoji: '🚗' }, roadworks: { label: 'Roadworks', emoji: '🚧' } } },
-  surface:   { label: 'Steep or uneven surface', emoji: '🕳️', bg: '#fff0cc', modes: ALL, barrier: false, notThereOnly: true },
-  escalator: { label: 'Escalator out of order',  emoji: ESCALATOR, bg: '#ffe1e1', modes: ALL, barrier: false },
+  hazard:    { label: 'Hazard',                  icon: 'hazard',    bg: '#fff0cc', modes: ALL, barrier: false, photo: true },
+  lift:      { label: 'Lift out of order',       icon: 'lift',      bg: '#ffe1e1', modes: ALL, barrier: true },
+  blocked:   { label: 'Footpath blocked',        icon: 'blocked',   bg: '#ffe1e1', modes: ALL, barrier: true,
+               subtypes: { hazard: { label: 'Hazard', icon: 'hazard' }, cars: { label: 'Cars', icon: 'cars' }, roadworks: { label: 'Roadworks', icon: 'roadworks' } } },
+  surface:   { label: 'Steep or uneven surface', icon: 'surface',   bg: '#fff0cc', modes: ALL, barrier: false, notThereOnly: true },
+  escalator: { label: 'Escalator out of order',  icon: 'escalator', bg: '#ffe1e1', modes: ALL, barrier: false },
 };
-const REMOVE_AFTER = 3;   // different users pressing "Fixed" (or "Not there") removes a report
+const REMOVE_AFTER = 3;   // different users pressing "Not there" removes a report
+const NOT_THERE_RANGE = 50; // metres: you must be this close to a report to say it's not there
 const STALE_DAYS = 7;     // no "Still there" for this long: the report expires
 
 const MODES = {
-  walk:       { label: 'Walking',    emoji: '🚶', speed: 1.3 },  // metres per second, for arrival times
-  bike:       { label: 'Bike',       emoji: '🚲', speed: 4.5 },
-  wheelchair: { label: 'Wheelchair', emoji: '🧑‍🦽', speed: 1.0 },
+  walk:       { label: 'Walking',    icon: 'walk',       speed: 1.3 },  // metres per second, for arrival times
+  bike:       { label: 'Bike',       icon: 'bike',       speed: 4.5 },
+  wheelchair: { label: 'Wheelchair', icon: 'wheelchair', speed: 1.0 },
 };
 
 // Map starts here until the device shares its location (Gregory Hills NSW).
@@ -37,7 +37,7 @@ function sampleAlerts() {
   const mk = (type, sub, lat, lng, note, ageDays) => ({
     id: 'sample-' + type + '-' + lat, type, sub, note, lat, lng,
     created: now - ageDays * day, lastStillThere: now - ageDays * day,
-    by: 'sample', byName: 'Sample', stillThere: 0, fixed: 0, notThere: 0, responders: {}, source: 'sample',
+    by: 'sample', byName: 'Sample', stillThere: 0, notThere: 0, responders: {}, source: 'sample',
   });
   return [
     mk('lift',      null,        -34.0288, 150.7712, 'Lift from the car park to the shops is out of order. Use the ramp at the other entrance.', 0.5),

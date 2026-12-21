@@ -98,8 +98,10 @@ const Geo = (() => {
   }
 
   // ---------- Routing ----------
-  const VALHALLA_ARROWS = { 4: '🏁', 5: '🏁', 6: '🏁', 9: '↗️', 10: '➡️', 11: '↘️', 12: '↪️', 13: '↩️', 14: '↙️', 15: '⬅️', 16: '↖️',
-    18: '↗️', 19: '↖️', 20: '↗️', 21: '↖️', 23: '↗️', 24: '↖️', 26: '🔄', 27: '🔄', 39: '🛗', 40: '🪜', 41: '🛗' };
+  // Turn direction names, drawn by ICON.turn().
+  const VALHALLA_ARROWS = { 4: 'arrive', 5: 'arrive', 6: 'arrive', 9: 'slight-right', 10: 'right', 11: 'sharp-right', 12: 'uturn', 13: 'uturn',
+    14: 'sharp-left', 15: 'left', 16: 'slight-left', 18: 'slight-right', 19: 'slight-left', 20: 'slight-right', 21: 'slight-left', 23: 'slight-right',
+    24: 'slight-left', 26: 'roundabout', 27: 'roundabout', 39: 'lift', 40: 'stairs', 41: 'lift' };
 
   async function valhalla(body) {
     const d = await getJSON('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)), 15000);
@@ -107,14 +109,14 @@ const Geo = (() => {
     return {
       line: decode(leg.shape, 6), km: d.trip.summary.length, sec: d.trip.summary.time,
       steps: leg.maneuvers.map(m => ({
-        idx: m.begin_shape_index, text: m.instruction, arrow: VALHALLA_ARROWS[m.type] || '⬆️',
+        idx: m.begin_shape_index, text: m.instruction, arrow: VALHALLA_ARROWS[m.type] || 'straight',
         say: m.verbal_pre_transition_instruction || m.instruction,
       })),
     };
   }
 
   // Backup router (no wheelchair profile, no avoiding alerts).
-  const OSRM_ARROWS = { 'uturn': '↩️', 'sharp right': '↘️', 'right': '➡️', 'slight right': '↗️', 'straight': '⬆️', 'slight left': '↖️', 'left': '⬅️', 'sharp left': '↙️' };
+  const OSRM_ARROWS = { 'uturn': 'uturn', 'sharp right': 'sharp-right', 'right': 'right', 'slight right': 'slight-right', 'straight': 'straight', 'slight left': 'slight-left', 'left': 'left', 'sharp left': 'sharp-left' };
   async function osrm(from, to, mode) {
     const u = `https://routing.openstreetmap.de/routed-${mode === 'bike' ? 'bike' : 'foot'}/route/v1/driving/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=polyline6&steps=true`;
     const d = await getJSON(u, 15000), r = d.routes[0], line = decode(r.geometry, 6);
@@ -131,7 +133,7 @@ const Geo = (() => {
       else if (!m.modifier || m.modifier === 'straight') text = 'Continue straight' + name;
       else if (m.modifier === 'uturn') text = 'Make a U-turn';
       else text = 'Turn ' + m.modifier + name;
-      return { idx: bi, text, say: text, arrow: m.type === 'arrive' ? '🏁' : m.type.includes('roundabout') ? '🔄' : OSRM_ARROWS[m.modifier] || '⬆️' };
+      return { idx: bi, text, say: text, arrow: m.type === 'arrive' ? 'arrive' : m.type.includes('roundabout') ? 'roundabout' : OSRM_ARROWS[m.modifier] || 'straight' };
     });
     return { line, km: r.distance / 1000, sec: r.duration, steps, basic: true };
   }

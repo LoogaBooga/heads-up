@@ -6,24 +6,25 @@ Walking, bike and wheelchair GPS with community alerts.
 
 ## What works now
 
-- **Real GPS navigation**: type where you want to go, get a walking, bike or **wheelchair** route with turn-by-turn directions, spoken instructions, arrival time, automatic re-routing when you go off course, and arrival detection.
-- **Routes avoid reported barriers** (lift out, ramp blocked, footpath closed) for your travel mode.
-- **GPS arrow** like a car sat-nav, in **3D tilted** or **flat 2D** view (choose in Profile). The map turns to face the way you're heading; uses the phone compass when you're standing still.
-- **Five report types** (the only ones users can report):
-  1. ⚠️ **Hazard**: optional note and optional photo.
-  2. 🛗 **Lift out of order**
-  3. ⛔ **Footpath blocked**: a second step asks Hazard, Cars or Roadworks, saved as the sub-type and shown on the report.
-  4. 🕳️ **Steep or uneven surface**: others only get **Not there**. Removed once 3 different users press it; never expires on its own.
+- **Opening**: an animated loading screen (the footpath draws in under the walker and loops while the map loads), then the map flies down from the sky to your live location arrow.
+- **Real GPS navigation**: type where you want to go (the search box cycles "Where to?" in 14 languages; tap it to see recent places), get a walking, bike or **wheelchair** route with turn-by-turn directions, spoken instructions, arrival time, re-routing and arrival detection. Routes avoid reported lifts out of order and blocked footpaths.
+- **GPS arrow** like a car sat-nav, in **3D tilted** or **flat 2D** view (Profile). The locate button uses the classic navigation arrow.
+- **Five report types**, each with a matching cartoon icon (no emoji, so they look the same on every phone):
+  1. **Hazard**: optional note and optional photo.
+  2. **Lift out of order**
+  3. **Footpath blocked**: a second step asks Hazard, Cars or Roadworks, saved as the sub-type and shown on the report.
+  4. **Steep or uneven surface**: others only get **Not there**; never expires on its own.
   5. **Escalator out of order**
-- **Responses**: for types 1, 2, 3 and 5, others can press **Still there** or **Fixed**. 3 different users pressing Fixed removes it; it also expires if nobody presses Still there for 7 days. One response per user per report; you can't respond to your own report.
-- **Each report stores**: type, sub-type, note, photo (hazard only), location, time reported, reporter ID, and the Still there / Fixed / Not there counts.
-- **Warnings only on approach**: a report pops up once, when it's ahead of you (on your route, or in the direction you're heading and getting closer) and within your warning distance (default 200 m; 100 to 400 m in Profile). Its pin pulses softly while you're within 100 m.
-- **Animations**: short (150 to 400 ms) CSS animations for the report picker, the Footpath blocked step, new pins, tapped pins, the warning banner, response ticks, removed pins, the posted checkmark and loading. With the phone's "reduce motion" setting on, they become simple fades.
-- **Report**: when you're moving it reports right where you are; otherwise move the map under the circle.
-- **Profile**: travel mode, map view, warning distance, voice on/off, total km, km per mode, trips, badges.
-- **Simulate**: search a place, then tap Simulate to watch a pretend trip (for testing on a computer).
+- **Reports go exactly where you're standing** (your GPS position). Location must be on to report.
+- **Responses**: others can press **Still there** (from anywhere) or **Not there** (only within 50 m of the report). 3 different users pressing Not there removes it. Types 1, 2, 3 and 5 also expire if nobody presses Still there for 7 days. One response per user per report; you can't respond to your own.
+- **Each report stores**: type, sub-type, note, photo (hazard only), location, time reported, reporter ID, and the Still there / Not there counts.
+- **Warnings only on approach**: a report pops up once, when it's ahead of you and within your warning distance (default 200 m; 100 to 400 m in Profile). Its pin pulses softly while you're within 100 m.
+- **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
+- **Profile**: travel mode, map view, warning distance, voice on/off, km travelled, routes finished, reports posted and checked, badges.
+- **Animations**: short CSS animations throughout; with the phone's "reduce motion" setting on they become simple fades.
+- **Simulate**: Profile, "Simulate a walk", or search a place and tap Simulate (for testing without GPS).
 
-Everything is saved **only on the device** for now (browser localStorage). The sample alerts are made-up examples around Gregory Hills NSW. If your phone shares its location, the map jumps to where you are.
+Everything is saved **only on the device** for now (browser localStorage). The sample reports are made-up examples around Gregory Hills NSW.
 
 ## Services used (all free, no keys)
 
@@ -55,7 +56,9 @@ GPS only works over `https://` (or localhost). The easiest way to try it on your
 |---|---|
 | `index.html` | Screen layout |
 | `css/style.css` | Look and feel |
-| `js/data.js` | The five report types, removal and expiry rules, sample reports |
+| `js/data.js` | The five report types, removal, expiry and 50 m rules, sample reports |
+| `js/icons.js` | The cartoon icon set used everywhere |
+| `icons/` | App icons for the home screen |
 | `js/geo.js` | Distance maths, address search, directions |
 | `js/app.js` | Map, GPS arrow, navigation, alerts, reporting, profile |
 | `vendor/maplibre/` | MapLibre map library (BSD licence) |

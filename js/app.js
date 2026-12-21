@@ -29,12 +29,26 @@
     state.alerts = state.alerts.filter(a => a.source !== 'sample' && OLD[a.type]).map(a => ({
       id: a.id, type: OLD[a.type][0], sub: OLD[a.type][1] || null, note: a.note || '', lat: a.lat, lng: a.lng,
       created: a.created, lastStillThere: a.created, by: userId, byName: a.by || 'You',
-      stillThere: 0, fixed: 0, notThere: 0, responders: {}, source: a.source,
+      stillThere: 0, notThere: 0, responders: {}, source: a.source,
     })).concat(sampleAlerts());
     state.profile.checkedBefore = Math.max(0, Object.keys(state.votes || {}).length - state.profile.reports);
     state.votes = {};
     state.v = 2;
   }
+  // Version 3: "Fixed" became "Not there"; trips became background distance per mode.
+  if (state.v < 3) {
+    for (const a of state.alerts) {
+      a.notThere = (a.notThere || 0) + (a.fixed || 0); delete a.fixed;
+      for (const u in a.responders || {}) if (a.responders[u] === 'fixed') a.responders[u] = 'notThere';
+    }
+    for (const id in state.votes) if (state.votes[id] === 'fixed') state.votes[id] = 'notThere';
+    state.km = { walk: 0, bike: 0, wheelchair: 0 };
+    for (const t of state.trips || []) if (!t.simulated && state.km[t.mode] != null) state.km[t.mode] += t.km;
+    state.profile.routes = (state.trips || []).filter(t => t.guided && !t.simulated).length;
+    delete state.trips;
+    state.v = 3;
+  }
+  state.recent = state.recent || [];
   state.alerts = state.alerts.filter(a => TYPES[a.type]);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
@@ -49,7 +63,7 @@
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   const fmtDur = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const fmtDist = m => m < 1000 ? (m < 100 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1) + ' km';
-  const bubble = (type, extra = '') => `<div class="bubble ${extra}" style="--bg:${TYPES[type].bg}">${TYPES[type].emoji}</div>`;
+  const bubble = (type, extra = '') => `<div class="bubble ${extra}" style="--bg:${TYPES[type].bg}">${icon(TYPES[type].icon)}</div>`;
 
   let toastTimer;
   function toast(msg) {
@@ -65,31 +79,45 @@
   const BLANK = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e9eef3' } }] };
   const map = new maplibregl.Map({
     container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty',
-    center: ll(DEFAULT_CENTRE), zoom: 15.5, attributionControl: { compact: true }, maxPitch: 70,
+    center: ll(DEFAULT_CENTRE), zoom: 3.2, attributionControl: { compact: true }, maxPitch: 70,   // starts up in the sky
   });
   let fellBack = false;
-  const doneLoading = () => $('loading').classList.add('gone');
+  // Loading screen: the footpath draws in (and loops while we wait), then we fly down
+  // from the sky to your live arrow.
+  const loadStart = Date.now();
+  let loaded = false, landed = false;
+  function doneLoading() {
+    if (loaded) return; loaded = true;
+    setTimeout(() => { $('loading').classList.add('gone'); setTimeout(flyIn, 250); }, Math.max(0, 1500 - (Date.now() - loadStart)));
+  }
   map.once('idle', doneLoading);
   setTimeout(doneLoading, 12000);
+  function flyIn() {
+    const three = state.profile.view === '3d', target = myPos || DEFAULT_CENTRE;
+    const done = () => { landed = true; if (myPos) setFollow(true); };
+    if (reduced()) { map.jumpTo({ center: ll(target), zoom: 16 }); return done(); }
+    map.flyTo({ center: ll(target), zoom: myPos ? (three ? 17.6 : 17) : 15.5, pitch: myPos && three ? 60 : 0, bearing: myPos ? heading ?? 0 : 0,
+      duration: 2600, curve: 1.6, essential: true });
+    map.once('moveend', done);
+  }
   map.on('error', () => {
     if (!fellBack && !map.isStyleLoaded()) { fellBack = true; map.setStyle(BLANK); doneLoading(); toast("Street map can't load here. It will on your own link."); }
   });
   const empty = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
-    for (const id of ['zones', 'route', 'trail']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
+    for (const id of ['zones', 'route']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
     map.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': '#8b6cff', 'fill-opacity': 0.12 } });
     map.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#8b6cff', 'line-width': 2, 'line-dasharray': [2, 2] } });
     map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 13 } });
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#4c7dff', 'line-width': 8 } });
-    map.addLayer({ id: 'trail-line', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff8a7a', 'line-width': 4, 'line-opacity': 0.8 } });
-    drawZones(); drawRoute(); drawTrail();
+    drawZones(); drawRoute();
   });
   const setData = (id, data) => map.getSource(id)?.setData(data);
   const lineFeature = pts => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts.map(ll) } });
 
   // Alert bubbles
   // MapLibre positions the marker element with transform, so animations go on the inner .pin-in.
-  let markers = {};
+  let markers = {}, openCard = null;
   function drawMap(dropId) {
     Object.values(markers).forEach(m => m.remove()); markers = {};
     for (const a of live()) {
@@ -99,8 +127,8 @@
       el.title = label(a);
       el.addEventListener('click', () => { if (!nav) { setFollow(false); map.easeTo({ center: ll(at(a)), duration: 400 }); } });
       const pop = new maplibregl.Popup({ offset: 46, closeButton: false, maxWidth: '280px' }).setHTML(popupHtml(a));
-      pop.on('open', () => el.firstChild.classList.add('active'));
-      pop.on('close', () => el.firstChild.classList.remove('active'));
+      pop.on('open', () => { el.firstChild.classList.add('active'); openCard = { id: a.id, close: isClose(a) }; });
+      pop.on('close', () => { el.firstChild.classList.remove('active'); if (openCard?.id === a.id) openCard = null; });
       markers[a.id] = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(ll(at(a))).setPopup(pop).addTo(map);
     }
     drawZones(); countAlerts();
@@ -119,19 +147,21 @@
     setData('zones', { type: 'FeatureCollection', features: live().filter(a => TYPES[a.type].radius)
       .map(a => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [Geo.circle(at(a), TYPES[a.type].radius)] } })) });
   }
-  // The buttons other users get on a report. kind: 'stillThere' | 'fixed' | 'notThere'.
-  const RESPONSES = { stillThere: '👍 Still there', fixed: '🔧 Fixed', notThere: '🙅 Not there' };
-  const choices = a => TYPES[a.type].notThereOnly ? ['notThere'] : ['stillThere', 'fixed'];
+  // The buttons other users get on a report. kind: 'stillThere' | 'notThere'.
+  const RESPONSES = { stillThere: 'Still there', notThere: 'Not there' };
+  const choices = a => TYPES[a.type].notThereOnly ? ['notThere'] : ['stillThere', 'notThere'];
+  const isClose = a => !!myPos && metres(myPos, at(a)) <= NOT_THERE_RANGE;
+  const FAR_HINT = `Get within ${NOT_THERE_RANGE} m to mark it not there`;
   function counts(a) {
-    return TYPES[a.type].notThereOnly ? `🙅 Not there ${a.notThere}/${REMOVE_AFTER}`
-      : `👍 Still there ${a.stillThere} · 🔧 Fixed ${a.fixed}/${REMOVE_AFTER}`;
+    return (TYPES[a.type].notThereOnly ? '' : `Still there ${a.stillThere} · `) + `Not there ${a.notThere}/${REMOVE_AFTER}`;
   }
   function responseButtons(a) {
     if (a.by === userId) return '<p class="mine">You reported this</p>';
-    const mine = a.responders[userId];
+    const mine = a.responders[userId], far = !mine && !isClose(a);
     return `<div class="row">${choices(a).map(k => mine
-      ? `<button class="used" disabled aria-pressed="${mine === k}">${mine === k ? '✓ ' + RESPONSES[k].slice(RESPONSES[k].indexOf(' ') + 1) : RESPONSES[k]}</button>`
-      : `<button data-respond="${k}" data-id="${esc(a.id)}">${RESPONSES[k]}</button>`).join('')}</div>`;
+      ? `<button class="used" disabled aria-pressed="${mine === k}">${mine === k ? '✓ ' : ''}${RESPONSES[k]}</button>`
+      : `<button data-respond="${k}" data-id="${esc(a.id)}" data-label="${RESPONSES[k]}"${k === 'notThere' && far ? ' disabled class="far"' : ''}>${icon(k)} ${RESPONSES[k]}</button>`).join('')}</div>
+      ${far && choices(a).includes('notThere') ? `<small class="far-hint">${FAR_HINT}</small>` : ''}`;
   }
   function popupHtml(a) {
     return `<div class="pop">${bubble(a.type)}<div><b>${esc(label(a))}</b>
@@ -141,30 +171,34 @@
       <small>${counts(a)}</small>
       ${responseButtons(a)}</div></div>`;
   }
+  function refreshCard(id) {
+    const a = state.alerts.find(x => x.id === id), m = markers[id];
+    if (!a || !m) return;
+    m.getPopup().setHTML(popupHtml(a));
+    m.getPopup().getElement()?.querySelector('.maplibregl-popup-content')?.classList.add('still');   // no slide-up replay
+  }
 
-  // One response per user per report. Three different users pressing "Fixed" (or "Not there"
-  // on surface reports) removes it; "Still there" keeps it from expiring.
+  // One response per user per report. Three different users pressing "Not there" removes it;
+  // "Still there" keeps it from expiring. You must be within NOT_THERE_RANGE to say "Not there".
   function respond(id, kind, user = userId) {
     const a = state.alerts.find(x => x.id === id);
     if (!a || a.by === user || a.responders[user] || !choices(a).includes(kind)) return false;
+    if (user === userId && kind === 'notThere' && !isClose(a)) { toast(FAR_HINT); return false; }
     a.responders[user] = kind; a[kind]++;
     if (kind === 'stillThere') a.lastStillThere = Date.now();
     if (user === userId) state.votes[id] = kind;
-    const gone = a[TYPES[a.type].notThereOnly ? 'notThere' : 'fixed'] >= REMOVE_AFTER;
+    const gone = a.notThere >= REMOVE_AFTER;
     if (gone) { state.alerts = state.alerts.filter(x => x !== a); removePin(id); }
-    else if (markers[id]) {   // update the open card in place, without replaying its slide-up
-      const pop = markers[id].getPopup().setHTML(popupHtml(a));
-      pop.getElement()?.querySelector('.maplibregl-popup-content')?.classList.add('still');
-    }
+    else refreshCard(id);
     save(); renderAlerts(); renderProfile();
-    if (user === userId) toast(gone ? 'Thanks! Report removed ✨' : kind === 'stillThere' ? 'Thanks! Report confirmed 👍' : `Thanks! It goes once ${REMOVE_AFTER} people agree`);
+    if (user === userId) toast(gone ? 'Thanks! Report removed' : kind === 'stillThere' ? 'Thanks! Report confirmed' : `Thanks! It goes once ${REMOVE_AFTER} people agree`);
     return true;
   }
   // Pressed: a quick tick on the button, then it shows as used.
   function tick(btn, done) {
     btn.closest('.row, .banner-actions')?.querySelectorAll('button').forEach(b => (b.disabled = true));
     btn.classList.add('used');
-    btn.innerHTML = '<span class="tick" aria-hidden="true">✓</span> ' + esc(btn.textContent.replace(/^\S+\s/, ''));
+    btn.innerHTML = '<span class="tick" aria-hidden="true">✓</span> ' + esc(btn.dataset.label);
     setTimeout(done, 280);
   }
   document.addEventListener('click', e => {
@@ -220,10 +254,11 @@
     if (!meShown) { me.addTo(map); meShown = true; }
     const first = !myPos;
     myPos = p;
-    if (first && !nav && !trip) map.jumpTo({ center: ll(p), zoom: 16 });
-    if (trip) recordTrip(p, accuracy);
+    if (first && landed && !nav) setFollow(true);   // location arrived after the fly-in: glide to it
+    trackKm(p, accuracy, speed);
     if (nav) navUpdate(p);
     checkAhead(p);
+    refreshNearButtons();
     if (follow) camera();
   }
 
@@ -232,12 +267,16 @@
     if (watchId !== null || !navigator.geolocation) return;
     watchId = navigator.geolocation.watchPosition(
       pos => { if (!sim) onPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, pos.coords.heading, pos.coords.speed); },
-      () => { watchId = null; if (!gpsWarned) { gpsWarned = true; toast('Location is off. Turn it on for directions, or try Simulate in Profile.'); } },
+      err => {   // only a refusal stops us; a slow or lost signal just waits for the next fix
+        if (err.code !== 1) return;
+        navigator.geolocation.clearWatch(watchId); watchId = null;
+        if (!gpsWarned) { gpsWarned = true; toast('Location is off. Turn it on for directions and reports, or try Simulate in Profile.'); }
+      },
       { enableHighAccuracy: true, maximumAge: 1000 });
   }
   $('btn-locate').addEventListener('click', () => {
     startCompass(); watchGps();
-    if (myPos) setFollow(true); else toast('Finding you... 📍');
+    if (myPos) setFollow(true); else toast('Finding you...');
   });
 
   // ---------- Alerts on approach ----------
@@ -273,14 +312,16 @@
     const t = TYPES[a.type];
     bannerAlert = a;
     $('banner-bubble').style.setProperty('--bg', t.bg);
-    $('banner-bubble').innerHTML = t.emoji;
+    $('banner-bubble').innerHTML = icon(t.icon);
     $('banner-title').textContent = inside ? `You're in a ${label(a).toLowerCase()}` : `${label(a)} · ${fmtDist(d)} ahead`;
     // Same buttons as the report itself.
-    const [k1, k2] = choices(a), canRespond = a.by !== userId && !a.responders[userId];
-    $('banner-yes').hidden = !canRespond || !k2; $('banner-no').hidden = !canRespond;
-    $('banner-yes').disabled = $('banner-no').disabled = false; $('banner-yes').classList.remove('used'); $('banner-no').classList.remove('used');
-    $('banner-yes').textContent = RESPONSES[k1]; $('banner-yes').dataset.kind = k1;
-    $('banner-no').textContent = RESPONSES[k2 || k1]; $('banner-no').dataset.kind = k2 || k1;
+    const canRespond = a.by !== userId && !a.responders[userId];
+    $('banner-yes').hidden = !canRespond || !choices(a).includes('stillThere'); $('banner-no').hidden = !canRespond;
+    for (const [id, k] of [['banner-yes', 'stillThere'], ['banner-no', 'notThere']]) {
+      const b = $(id); b.classList.remove('used'); b.disabled = false;
+      b.dataset.kind = k; b.dataset.label = RESPONSES[k]; b.innerHTML = icon(k) + ' ' + RESPONSES[k];
+    }
+    refreshNearButtons();
     $('banner-sub').textContent = a.note || 'Reported ' + ago(a.created);
     $('banner').classList.toggle('barrier', t.barrier && state.profile.mode === 'wheelchair');
     $('banner').hidden = false;
@@ -288,50 +329,36 @@
     try { navigator.vibrate?.([120, 80, 120]); } catch (e) {}
     say(inside ? `Heads up! You're in a ${label(a)}.` : `Heads up! ${label(a)}, ${fmtDist(d).replace(' m', ' metres').replace(' km', ' kilometres')} ahead.`);
   }
+  // "Not there" only unlocks within NOT_THERE_RANGE of the report: keep the banner and open card up to date.
+  function refreshNearButtons() {
+    if (bannerAlert && !$('banner').hidden && !$('banner-no').classList.contains('used')) {
+      const far = !isClose(bannerAlert) && !$('banner-no').hidden;
+      $('banner-no').disabled = far; $('banner-no').classList.toggle('far', far);
+      $('banner-hint').textContent = FAR_HINT; $('banner-hint').hidden = !far;
+    }
+    if (openCard) {
+      const a = state.alerts.find(x => x.id === openCard.id);
+      if (a && isClose(a) !== openCard.close) { openCard.close = isClose(a); refreshCard(a.id); }
+    }
+  }
   for (const id of ['banner-yes', 'banner-no']) $(id).addEventListener('click', e => {
     const b = e.currentTarget, a = bannerAlert;
     if (!a || b.disabled) return;
     tick(b, () => { respond(a.id, b.dataset.kind); setTimeout(() => ($('banner').hidden = true), 250); });
   });
 
-  // ---------- Trips (distance tracking) ----------
-  let trip = null, sim = null;
-  function startTrip(simulated, guided) {
-    trip = { start: Date.now(), mode: state.profile.mode, km: 0, path: [], simulated, guided, zones: new Set() };
-    warned.clear(); lastDist.clear();
-    $('btn-trip').textContent = 'Finish trip'; $('btn-trip').classList.add('on');
-    $('trip-hud').hidden = !!guided; tickHud(); drawTrail();
-    setFollow(true);
+  // ---------- Distance ----------
+  // Counted quietly whenever the app has your location. No trips to start or finish.
+  let kmLast = null, sim = null;   // sim: a pretend walk is running (see simulate)
+  function trackKm(p, accuracy, spd) {
+    if (sim || accuracy > 35) return;                          // pretend walks and poor GPS fixes don't count
+    if (spd != null && spd > 9) { kmLast = null; return; }     // faster than a bike: probably in a car or train
+    const step = kmLast ? metres(kmLast, p) : 0;
+    if (!kmLast || step > 500) { kmLast = p; return; }
+    if (step < 8) return;                                      // GPS jitter while standing still
+    state.km[state.profile.mode] += step / 1000; kmLast = p;
+    if (Date.now() - (trackKm.saved || 0) > 15000) { trackKm.saved = Date.now(); save(); if (tab === 'profile') renderProfile(); }
   }
-  function recordTrip(p, accuracy) {
-    if (accuracy > 35) return;                     // ignore poor GPS fixes so km totals stay honest
-    const last = trip.path[trip.path.length - 1], step = last ? metres(last, p) : 0;
-    if (!last || (step > 4 && step < 500)) { trip.km += step / 1000; trip.path.push(p); drawTrail(); }
-    for (const a of live()) if (TYPES[a.type].radius && metres(p, at(a)) < TYPES[a.type].radius) trip.zones.add(a.type);
-  }
-  function drawTrail() { setData('trail', trip && trip.path.length > 1 ? lineFeature(trip.path) : empty); }
-  function endTrip() {
-    stopSim();
-    const t = trip; trip = null;
-    $('btn-trip').textContent = 'Start trip'; $('btn-trip').classList.remove('on'); $('trip-hud').hidden = true;
-    drawTrail();
-    if (!t) return;
-    if (t.km >= 0.01) {
-      state.trips.unshift({ start: t.start, end: Date.now(), mode: t.mode, km: +t.km.toFixed(3), simulated: !!t.simulated, guided: !!t.guided, magpie: t.zones.has('magpie') });
-      save(); renderProfile();
-      toast(`Trip saved: ${t.km.toFixed(2)} km 🎉`);
-    } else toast('Trip too short to save');
-  }
-  function tickHud() {
-    if (!trip) return;
-    $('hud-km').textContent = trip.km.toFixed(2) + ' km';
-    $('hud-time').textContent = fmtDur(Date.now() - trip.start);
-    setTimeout(tickHud, 1000);
-  }
-  $('btn-trip').addEventListener('click', () => {
-    if (trip) return nav ? endNav() : endTrip();
-    startCompass(); watchGps(); startTrip(false, false);
-  });
 
   // Pretend movement along a line, for testing without GPS.
   function simulate(points, metresPerTick = 10) {
@@ -344,16 +371,15 @@
     pts.push(points[points.length - 1]);
     let i = 0;
     sim = setInterval(() => {
-      if (i >= pts.length) { stopSim(); if (nav) arrive(); else if (trip) endTrip(); return; }
+      if (i >= pts.length) { stopSim(); if (nav) arrive(); return; }
       onPosition(pts[i][0], pts[i][1], 5, null, 1.4); i++;
     }, 160);
   }
   function stopSim() { if (sim) { clearInterval(sim); sim = null; } }
   $('btn-sim').addEventListener('click', () => {
-    if (nav) endNav(); else if (trip) endTrip();
-    showTab('map'); lastFix = null;
-    onPosition(SIM_ROUTE[0][0], SIM_ROUTE[0][1], 5);
-    startTrip(true, false); simulate(SIM_ROUTE);
+    if (nav) endNav();
+    showTab('map'); lastFix = null; warned.clear(); lastDist.clear();
+    simulate(SIM_ROUTE); setFollow(true);
   });
 
   // ---------- Search ----------
@@ -372,11 +398,25 @@
     if (!res.length && pressed) { try { res = await Geo.nominatim(q, near()); } catch (e) {} }
     if (seq !== searchSeq) return;
     if (res.length) showResults(res);
-    else showResults([], pressed ? "Couldn't find that. Try adding the suburb." : 'Press 🔎 to search');
+    else showResults([], pressed ? "Couldn't find that. Try adding the suburb." : 'Press search to look it up');
   }
+  // "Where to?" in other languages, gently cycling while the box is empty.
+  const WHERE = ['Where to?', '¿A dónde vas?', 'Où allez-vous ?', 'Wohin?', 'Dove vai?', 'Para onde?', '去哪里？', 'どこへ行きますか？',
+    '어디로 가세요?', 'Đi đâu?', 'إلى أين؟', 'कहाँ जाना है?', 'Πού πάτε;', 'Saan ka pupunta?'];
+  let wi = 0;
+  setInterval(() => {
+    const ph = $('q-ph');
+    if ($('q').value || document.activeElement === $('q') || document.hidden) return;
+    ph.classList.add('out');
+    setTimeout(() => { wi = (wi + 1) % WHERE.length; ph.textContent = WHERE[wi]; ph.classList.remove('out'); }, 300);
+  }, 2800);
+  const showRecent = () => showResults(state.recent, state.recent.length ? 'Recent places' : null);
+  $('q').addEventListener('focus', () => { if (!$('q').value.trim()) showRecent(); });
   $('q').addEventListener('input', () => {
     clearTimeout(searchTimer);
     const q = $('q').value.trim();
+    $('q-ph').hidden = !!$('q').value;
+    if (!q) return showRecent();
     if (q.length < 3) return showResults([]);
     searchTimer = setTimeout(() => search(q, false), 450);
   });
@@ -384,7 +424,8 @@
   $('results').addEventListener('click', e => {
     const b = e.target.closest('[data-r]'); if (!b) return;
     const r = showResults.list[+b.dataset.r];
-    showResults([]); $('q').value = r.name; $('q').blur();
+    showResults([]); $('q').value = r.name; $('q-ph').hidden = true; $('q').blur();
+    state.recent = [r].concat(state.recent.filter(x => x.name !== r.name || x.lat !== r.lat)).slice(0, 5); save();
     planTo(r);
   });
 
@@ -397,7 +438,7 @@
     if (nav) endNav();
     showTab('map'); $('sheet-route').hidden = false;
     $('route-title').textContent = r.name;
-    $('route-sum').textContent = 'Finding the best way... 🧭';
+    $('route-sum').textContent = 'Finding the best way...';
     $('route-alerts').innerHTML = ''; $('route-go').disabled = $('route-sim').disabled = true;
     from = from || myPos;
     if (!from) { from = near(); toast('Starting from the map centre. Turn on location to start from you.'); }
@@ -415,13 +456,13 @@
     setFollow(false);
     const mins = Math.max(1, Math.round(plan.total / MODES[mode].speed / 60));
     const notes = [];
-    if (plan.avoided) notes.push(`Avoiding ${plan.avoided} reported barrier${plan.avoided > 1 ? 's' : ''} ✨`);
+    if (plan.avoided) notes.push(`Avoiding ${plan.avoided} reported barrier${plan.avoided > 1 ? 's' : ''}`);
     if (plan.couldntAvoid) notes.push("Couldn't find a way around every barrier");
     if (plan.basic) notes.push('Backup directions: may not suit wheelchairs');
-    $('route-sum').textContent = `${MODES[mode].emoji} ${fmtDist(plan.total)} · about ${mins} min` + (notes.length ? ' · ' + notes.join(' · ') : '');
+    $('route-sum').textContent = `${MODES[mode].label} · ${fmtDist(plan.total)} · about ${mins} min` + (notes.length ? ' · ' + notes.join(' · ') : '');
     const hits = live().filter(a => plan.onRoute.has(a.id)).sort((x, y) => plan.onRoute.get(x.id) - plan.onRoute.get(y.id));
-    $('route-alerts').innerHTML = hits.length ? hits.map(a => `<li>${bubble(a.type)}<div><b>${esc(label(a))}</b><small>${fmtDist(plan.onRoute.get(a.id))} into the trip</small></div></li>`).join('')
-      : '<li class="empty">No alerts on this route 🎉</li>';
+    $('route-alerts').innerHTML = hits.length ? hits.map(a => `<li>${bubble(a.type)}<div><b>${esc(label(a))}</b><small>${fmtDist(plan.onRoute.get(a.id))} into the route</small></div></li>`).join('')
+      : '<li class="empty">No alerts on this route</li>';
     $('route-go').disabled = $('route-sim').disabled = false;
   }
   // Which alerts sit on the route, and how far along it.
@@ -446,9 +487,9 @@
     if (!simulated) watchGps();
     nav = { plan, seg: 0, along: 0, off: 0, lastReroute: 0, spoke: new Set(), simulated };
     $('sheet-route').hidden = true; $('search').hidden = true;
-    $('turn').hidden = false; $('navbar').hidden = false; $('btn-trip').hidden = true;
+    $('turn').hidden = false; $('navbar').hidden = false;
     if (simulated) { stopSim(); lastFix = null; onPosition(plan.line[0][0], plan.line[0][1], 5); }
-    startTrip(simulated, true);
+    warned.clear(); lastDist.clear(); setFollow(true);
     const s0 = plan.steps[0];
     if (s0) { say(s0.say); nav.spoke.add(0); }
     if (myPos) navUpdate(myPos);
@@ -464,7 +505,7 @@
     let k = P.steps.findIndex(s => s.along > n.along + 3);
     if (k < 0) k = P.steps.length - 1;
     const s = P.steps[k], d = Math.max(0, s.along - n.along);
-    $('turn-arrow').textContent = s.arrow;
+    $('turn-arrow').innerHTML = ICON.turn(s.arrow);
     $('turn-dist').textContent = fmtDist(d);
     $('turn-text').textContent = s.text;
     const announceAt = state.profile.mode === 'bike' ? 120 : 50;
@@ -476,7 +517,7 @@
   }
   async function reroute(p) {
     nav.lastReroute = Date.now(); nav.off = 0;
-    toast('Finding a new way... 🔄'); say('Re-routing');
+    toast('Finding a new way...'); say('Re-routing');
     const mode = state.profile.mode;
     const avoid = live().filter(a => TYPES[a.type].barrier && affects(a, mode) && metres(at(a), p) > 40 && metres(at(a), [dest.lat, dest.lng]) > 40).map(at);
     try {
@@ -487,22 +528,24 @@
   }
   function arrive() {
     if (!nav) return;
+    if (!nav.simulated) { state.profile.routes = (state.profile.routes || 0) + 1; save(); }
     say("You've arrived. Nice one!");
-    toast("You've arrived! 🎉");
+    toast("You've arrived!");
     endNav();
   }
   function endNav() {
     nav = null; plan = null;
-    $('turn').hidden = true; $('navbar').hidden = true; $('search').hidden = false; $('btn-trip').hidden = false;
-    $('q').value = '';
-    drawRoute(); endTrip();
+    stopSim();
+    $('turn').hidden = true; $('navbar').hidden = true; $('search').hidden = false;
+    $('q').value = ''; $('q-ph').hidden = false;
+    drawRoute();
     setFollow(false);
     map.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 800 });
   }
   $('nav-end').addEventListener('click', endNav);
 
   // ---------- Reporting ----------
-  let reporting = false, chosen = null, chosenSub = null, photo = null, quick = false;
+  let reporting = false, chosen = null, chosenSub = null, photo = null;
   $('type-grid').innerHTML = Object.entries(TYPES).map(([k, t]) => `<button data-type="${k}" id="type-${k}">${bubble(k)}<span>${t.label}</span></button>`).join('');
   function canSend() { $('report-send').disabled = !chosen || (!!TYPES[chosen].subtypes && !chosenSub); }
   $('type-grid').addEventListener('click', e => {
@@ -512,7 +555,7 @@
     // Second step (Footpath blocked): Hazard, Cars or Roadworks.
     const subs = TYPES[chosen].subtypes;
     $('sub-grid').innerHTML = subs ? Object.entries(subs).map(([k, st]) =>
-      `<button data-sub="${k}" id="sub-${k}"><div class="bubble" style="--bg:${TYPES[chosen].bg}">${st.emoji}</div><span>${st.label}</span></button>`).join('') : '';
+      `<button data-sub="${k}" id="sub-${k}"><div class="bubble" style="--bg:${TYPES[chosen].bg}">${icon(st.icon)}</div><span>${st.label}</span></button>`).join('') : '';
     $('sub-step').hidden = !subs;
     $('photo-step').hidden = !TYPES[chosen].photo;
     if (subs) $('sub-step').scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
@@ -541,24 +584,24 @@
   });
   function startReport() {
     if (tab !== 'map') showTab('map');
+    // Reports always go exactly where you're standing, so we need your location.
+    if (!myPos) { watchGps(); return toast('Turn on location to report. Reports go exactly where you are.'); }
     reporting = true; chosen = null; chosenSub = null; photo = null;
-    quick = !!(trip && myPos);  // on the move: report right where you are
-    $('report-hint').textContent = quick ? 'Reporting right where you are.' : 'Move the map so the circle sits on the spot, then pick one.';
     $('report-note').value = ''; $('report-photo').value = ''; $('photo-preview').hidden = true;
     $('sub-step').hidden = true; $('photo-step').hidden = true; canSend();
     document.querySelectorAll('#type-grid button').forEach(x => x.classList.remove('on'));
-    $('sheet-report').hidden = false; $('crosshair').hidden = quick;
+    $('sheet-report').hidden = false;
   }
-  function endReport() { reporting = false; $('sheet-report').hidden = true; $('crosshair').hidden = true; }
+  function endReport() { reporting = false; $('sheet-report').hidden = true; }
   $('btn-report').addEventListener('click', () => (reporting ? endReport() : startReport()));
   $('report-cancel').addEventListener('click', endReport);
   $('report-send').addEventListener('click', () => {
-    if ($('report-send').disabled) return;
-    const c = map.getCenter(), p = quick ? myPos : [c.lat, c.lng], now = Date.now();
+    if ($('report-send').disabled || !myPos) return;
+    const p = myPos, now = Date.now();
     const a = {
       id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 6), type: chosen, sub: chosenSub,
       note: $('report-note').value.trim().slice(0, 280), lat: p[0], lng: p[1], created: now, lastStillThere: now,
-      by: userId, byName: state.profile.name || 'Someone', stillThere: 0, fixed: 0, notThere: 0, responders: {}, source: 'user',
+      by: userId, byName: state.profile.name || 'Someone', stillThere: 0, notThere: 0, responders: {}, source: 'user',
     };
     if (photo && TYPES[chosen].photo) a.photo = photo;
     state.alerts.push(a); state.profile.reports++;
@@ -566,7 +609,7 @@
     try { save(); } catch (e) {}
     endReport(); drawMap(a.id); renderProfile();
     showSuccess();
-    toast('Report posted. Thanks for looking out for everyone 💛');
+    toast('Report posted. Thanks for looking out for everyone!');
   });
   let successTimer;
   function showSuccess() {
@@ -598,7 +641,7 @@
     $('alert-list').innerHTML = rows.length ? rows.map(({ a, d }) => `
       <li class="${wc && TYPES[a.type].barrier ? 'barrier' : ''}" data-go="${esc(a.id)}">${bubble(a.type)}
         <div><b>${esc(label(a))}</b>${a.note ? `<span>${esc(a.note)}</span>` : ''}<small>${fmtDist(d)} away · ${ago(a.created)}</small></div></li>`).join('')
-      : '<li class="empty">Nothing reported nearby. Lovely! ☀️</li>';
+      : '<li class="empty">Nothing reported nearby. Lovely!</li>';
   }
   $('only-mine').addEventListener('change', renderAlerts);
   $('alert-list').addEventListener('click', e => {
@@ -615,7 +658,7 @@
     document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
     drawMap(); renderAlerts();
   }
-  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); toast(`${MODES[b.dataset.mode].emoji} ${MODES[b.dataset.mode].label} mode`); }));
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); toast(`${MODES[b.dataset.mode].label} mode`); }));
   function setView(v) {
     state.profile.view = v; save();
     document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
@@ -627,29 +670,24 @@
   $('p-warn').addEventListener('change', e => { state.profile.warn = +e.target.value; save(); });
 
   function renderProfile() {
-    const p = state.profile, trips = state.trips;
-    const total = trips.reduce((s, t) => s + t.km, 0), by = { walk: 0, bike: 0, wheelchair: 0 };
-    trips.forEach(t => (by[t.mode] += t.km));
+    const p = state.profile, by = state.km;
+    const total = Object.values(by).reduce((s, k) => s + k, 0);
     const max = Math.max(...Object.values(by), 0.001), checked = p.checkedBefore + Object.keys(state.votes).length;
     $('p-name').value = p.name; $('p-voice').checked = p.voice; $('p-warn').value = String(p.warn);
     $('s-km').textContent = total.toFixed(1);
     $('mode-bars').innerHTML = Object.entries(MODES).map(([k, m]) => `
-      <div class="bar"><span>${m.emoji} ${m.label}</span><div><i style="width:${(by[k] / max) * 100}%"></i></div><b>${by[k].toFixed(1)} km</b></div>`).join('');
-    $('s-trips').textContent = trips.length; $('s-reports').textContent = p.reports; $('s-votes').textContent = checked;
+      <div class="bar"><span>${icon(m.icon)} ${m.label}</span><div><i style="width:${(by[k] / max) * 100}%"></i></div><b>${by[k].toFixed(1)} km</b></div>`).join('');
+    $('s-routes').textContent = p.routes || 0; $('s-reports').textContent = p.reports; $('s-votes').textContent = checked;
     const badges = [
-      ['👣', 'First steps', 'Finish a trip', trips.length >= 1],
-      ['🧭', 'Navigator', 'Finish a guided route', trips.some(t => t.guided)],
-      ['🔟', '10 km club', 'Travel 10 km in total', total >= 10],
-      ['💯', 'Century', 'Travel 100 km in total', total >= 100],
-      ['👀', 'Lookout', 'Post your first report', p.reports >= 1],
-      ['🦸', 'Community hero', 'Post 10 reports', p.reports >= 10],
-      ['✅', 'Fact checker', 'Respond to 5 reports', checked >= 5],
+      ['steps', 'First steps', 'Travel 1 km', total >= 1],
+      ['compass', 'Navigator', 'Finish a guided route', (p.routes || 0) >= 1],
+      ['ten', '10 km club', 'Travel 10 km in total', total >= 10],
+      ['hundred', 'Century', 'Travel 100 km in total', total >= 100],
+      ['binoculars', 'Lookout', 'Post your first report', p.reports >= 1],
+      ['star', 'Community hero', 'Post 10 reports', p.reports >= 10],
+      ['stillThere', 'Fact checker', 'Respond to 5 reports', checked >= 5],
     ];
-    $('badges').innerHTML = badges.map(([e, n, d, got]) => `<li class="${got ? 'got' : ''}"><i>${e}</i><b>${n}</b><span>${d}</span></li>`).join('');
-    $('trip-list').innerHTML = trips.length ? trips.slice(0, 10).map(t => `
-      <li><div class="bubble" style="--bg:#e6edff">${MODES[t.mode].emoji}</div><div><b>${t.km.toFixed(2)} km ${t.guided ? '· guided' : ''}</b>
-      <small>${new Date(t.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtDur(t.end - t.start)}${t.simulated ? ' · simulated' : ''}</small></div></li>`).join('')
-      : '<li class="empty">No trips yet. Search somewhere or tap Start trip.</li>';
+    $('badges').innerHTML = badges.map(([e, n, d, got]) => `<li class="${got ? 'got' : ''}">${icon(e)}<b>${n}</b><span>${d}</span></li>`).join('');
   }
 
   let resetArmed = false;
@@ -661,9 +699,11 @@
 
   // ---------- Start ----------
   state.alerts = state.alerts.filter(isLive); save();
+  document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', `<span>${icon(el.dataset.icon)}</span>`));
+  $('q-go').innerHTML = icon('search'); $('btn-locate').innerHTML = icon('locate');
   setMode(state.profile.mode); setView(state.profile.view); renderProfile();
   watchGps();
 
   // Hooks for automated tests.
-  window.HeadsUp = { onPosition, state, planTo, respond, get nav() { return nav; } };
+  window.HeadsUp = { onPosition, state, planTo, respond, get nav() { return nav; }, get myPos() { return myPos; } };
 }
