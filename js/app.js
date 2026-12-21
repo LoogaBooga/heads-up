@@ -20,13 +20,30 @@
     return { alerts: sampleAlerts(), votes: {}, trips: [], profile: {} };
   }
   const state = load();
-  state.profile = Object.assign({ name: '', mode: 'walk', voice: true, reports: 0, view: '3d', warn: 200 }, state.profile);
-  // Older saved alerts used other type names' settings: make sure every alert has a known type.
+  state.profile = Object.assign({ name: '', mode: 'walk', voice: true, reports: 0, view: '3d', warn: 200, checkedBefore: 0 }, state.profile);
+  if (!state.profile.id) state.profile.id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const userId = state.profile.id;
+  // Version 2: only five report types. Convert older reports where the meaning is the same; drop the rest.
+  if ((state.v || 1) < 2) {
+    const OLD = { lift: ['lift'], surface: ['surface'], closed: ['blocked'], works: ['blocked', 'roadworks'] };
+    state.alerts = state.alerts.filter(a => a.source !== 'sample' && OLD[a.type]).map(a => ({
+      id: a.id, type: OLD[a.type][0], sub: OLD[a.type][1] || null, note: a.note || '', lat: a.lat, lng: a.lng,
+      created: a.created, lastStillThere: a.created, by: userId, byName: a.by || 'You',
+      stillThere: 0, fixed: 0, notThere: 0, responders: {}, source: a.source,
+    })).concat(sampleAlerts());
+    state.profile.checkedBefore = Math.max(0, Object.keys(state.votes || {}).length - state.profile.reports);
+    state.votes = {};
+    state.v = 2;
+  }
   state.alerts = state.alerts.filter(a => TYPES[a.type]);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
   // ---------- Small helpers ----------
-  const live = () => state.alerts.filter(a => a.expires > Date.now());
+  // Types with "Fixed" expire after STALE_DAYS without a "Still there"; "Not there" types stay until removed.
+  const isLive = a => TYPES[a.type].notThereOnly || (a.lastStillThere || a.created) + STALE_DAYS * 864e5 > Date.now();
+  const live = () => state.alerts.filter(isLive);
+  const label = a => TYPES[a.type].label + (a.sub && TYPES[a.type].subtypes ? ' · ' + TYPES[a.type].subtypes[a.sub].label : '');
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const affects = (a, mode = state.profile.mode) => TYPES[a.type].modes.includes(mode);
   const at = a => [a.lat, a.lng];
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
@@ -51,8 +68,11 @@
     center: ll(DEFAULT_CENTRE), zoom: 15.5, attributionControl: { compact: true }, maxPitch: 70,
   });
   let fellBack = false;
+  const doneLoading = () => $('loading').classList.add('gone');
+  map.once('idle', doneLoading);
+  setTimeout(doneLoading, 12000);
   map.on('error', () => {
-    if (!fellBack && !map.isStyleLoaded()) { fellBack = true; map.setStyle(BLANK); toast("Street map can't load here. It will on your own link."); }
+    if (!fellBack && !map.isStyleLoaded()) { fellBack = true; map.setStyle(BLANK); doneLoading(); toast("Street map can't load here. It will on your own link."); }
   });
   const empty = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
@@ -68,46 +88,89 @@
   const lineFeature = pts => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts.map(ll) } });
 
   // Alert bubbles
+  // MapLibre positions the marker element with transform, so animations go on the inner .pin-in.
   let markers = {};
-  function drawMap() {
+  function drawMap(dropId) {
     Object.values(markers).forEach(m => m.remove()); markers = {};
     for (const a of live()) {
       const t = TYPES[a.type], el = document.createElement('div');
       el.className = 'pin' + (affects(a) ? '' : ' faded') + (t.barrier && affects(a) && state.profile.mode === 'wheelchair' ? ' barrier' : '');
-      el.innerHTML = bubble(a.type);
-      el.title = t.label;
+      el.innerHTML = `<div class="pin-in${a.id === dropId ? ' drop' : ''}">${bubble(a.type)}</div>`;
+      el.title = label(a);
       el.addEventListener('click', () => { if (!nav) { setFollow(false); map.easeTo({ center: ll(at(a)), duration: 400 }); } });
-      markers[a.id] = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(ll(at(a)))
-        .setPopup(new maplibregl.Popup({ offset: 46, closeButton: false, maxWidth: '280px' }).setHTML(popupHtml(a))).addTo(map);
+      const pop = new maplibregl.Popup({ offset: 46, closeButton: false, maxWidth: '280px' }).setHTML(popupHtml(a));
+      pop.on('open', () => el.firstChild.classList.add('active'));
+      pop.on('close', () => el.firstChild.classList.remove('active'));
+      markers[a.id] = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(ll(at(a))).setPopup(pop).addTo(map);
     }
-    drawZones();
-    const n = live().filter(a => affects(a)).length;
-    $('alert-count').textContent = n || '';
+    drawZones(); countAlerts();
+  }
+  function countAlerts() { const n = live().filter(a => affects(a)).length; $('alert-count').textContent = n || ''; }
+  // Pin fades and shrinks out, then goes.
+  function removePin(id) {
+    const m = markers[id]; if (!m) return;
+    delete markers[id];
+    m.getPopup().remove();
+    m.getElement().firstChild.classList.add('leaving');
+    setTimeout(() => m.remove(), reduced() ? 200 : 320);
+    drawZones(); countAlerts();
   }
   function drawZones() {
     setData('zones', { type: 'FeatureCollection', features: live().filter(a => TYPES[a.type].radius)
       .map(a => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [Geo.circle(at(a), TYPES[a.type].radius)] } })) });
   }
+  // The buttons other users get on a report. kind: 'stillThere' | 'fixed' | 'notThere'.
+  const RESPONSES = { stillThere: '👍 Still there', fixed: '🔧 Fixed', notThere: '🙅 Not there' };
+  const choices = a => TYPES[a.type].notThereOnly ? ['notThere'] : ['stillThere', 'fixed'];
+  function counts(a) {
+    return TYPES[a.type].notThereOnly ? `🙅 Not there ${a.notThere}/${REMOVE_AFTER}`
+      : `👍 Still there ${a.stillThere} · 🔧 Fixed ${a.fixed}/${REMOVE_AFTER}`;
+  }
+  function responseButtons(a) {
+    if (a.by === userId) return '<p class="mine">You reported this</p>';
+    const mine = a.responders[userId];
+    return `<div class="row">${choices(a).map(k => mine
+      ? `<button class="used" disabled aria-pressed="${mine === k}">${mine === k ? '✓ ' + RESPONSES[k].slice(RESPONSES[k].indexOf(' ') + 1) : RESPONSES[k]}</button>`
+      : `<button data-respond="${k}" data-id="${esc(a.id)}">${RESPONSES[k]}</button>`).join('')}</div>`;
+  }
   function popupHtml(a) {
-    const t = TYPES[a.type], v = state.votes[a.id];
-    return `<div class="pop">${bubble(a.type)}<div><b>${esc(t.label)}</b>
+    return `<div class="pop">${bubble(a.type)}<div><b>${esc(label(a))}</b>
       ${a.note ? `<p>${esc(a.note)}</p>` : ''}
-      <small>${esc(a.by)} · ${ago(a.created)} · ${a.up} 👍${a.down ? ' · ' + a.down + ' 👋' : ''}</small>
-      <div class="row"><button data-vote="up" data-id="${esc(a.id)}" ${v ? 'disabled' : ''}>👍 Still there</button>
-      <button data-vote="down" data-id="${esc(a.id)}" ${v ? 'disabled' : ''}>👋 Gone</button></div></div></div>`;
+      ${a.photo ? `<img class="photo" src="${esc(a.photo)}" alt="Photo of the ${esc(label(a).toLowerCase())}">` : ''}
+      <small>${a.by === userId ? 'You' : esc(a.byName || 'Someone')} · ${ago(a.created)}</small>
+      <small>${counts(a)}</small>
+      ${responseButtons(a)}</div></div>`;
   }
 
-  // Waze-style checking: when more people say gone than still there, it's removed.
-  function vote(id, dir) {
+  // One response per user per report. Three different users pressing "Fixed" (or "Not there"
+  // on surface reports) removes it; "Still there" keeps it from expiring.
+  function respond(id, kind, user = userId) {
     const a = state.alerts.find(x => x.id === id);
-    if (!a || state.votes[id]) return;
-    state.votes[id] = dir;
-    if (dir === 'up') { a.up++; a.expires = Math.max(a.expires, Date.now() + TYPES[a.type].ttlDays * 864e5); } else a.down++;
-    if (a.down > a.up) state.alerts = state.alerts.filter(x => x.id !== id);
-    save(); drawMap(); renderAlerts(); renderProfile();
-    toast(dir === 'up' ? 'Thanks! Alert confirmed 👍' : "Thanks! We'll clear it if others agree 👋");
+    if (!a || a.by === user || a.responders[user] || !choices(a).includes(kind)) return false;
+    a.responders[user] = kind; a[kind]++;
+    if (kind === 'stillThere') a.lastStillThere = Date.now();
+    if (user === userId) state.votes[id] = kind;
+    const gone = a[TYPES[a.type].notThereOnly ? 'notThere' : 'fixed'] >= REMOVE_AFTER;
+    if (gone) { state.alerts = state.alerts.filter(x => x !== a); removePin(id); }
+    else if (markers[id]) {   // update the open card in place, without replaying its slide-up
+      const pop = markers[id].getPopup().setHTML(popupHtml(a));
+      pop.getElement()?.querySelector('.maplibregl-popup-content')?.classList.add('still');
+    }
+    save(); renderAlerts(); renderProfile();
+    if (user === userId) toast(gone ? 'Thanks! Report removed ✨' : kind === 'stillThere' ? 'Thanks! Report confirmed 👍' : `Thanks! It goes once ${REMOVE_AFTER} people agree`);
+    return true;
   }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-vote]'); if (b) vote(b.dataset.id, b.dataset.vote); });
+  // Pressed: a quick tick on the button, then it shows as used.
+  function tick(btn, done) {
+    btn.closest('.row, .banner-actions')?.querySelectorAll('button').forEach(b => (b.disabled = true));
+    btn.classList.add('used');
+    btn.innerHTML = '<span class="tick" aria-hidden="true">✓</span> ' + esc(btn.textContent.replace(/^\S+\s/, ''));
+    setTimeout(done, 280);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-respond]');
+    if (b && !b.disabled) tick(b, () => respond(b.dataset.id, b.dataset.respond));
+  });
 
   // ---------- You: the GPS arrow ----------
   const meEl = document.createElement('div');
@@ -184,6 +247,9 @@
   function checkAhead(p) {
     const W = +state.profile.warn;
     for (const a of live()) {
+      markers[a.id]?.getElement().firstChild.classList.toggle('near', metres(p, at(a)) <= 100 + (TYPES[a.type].radius || 0));
+    }
+    for (const a of live()) {
       if (!affects(a)) continue;
       const r = TYPES[a.type].radius || 0, d = Math.max(0, metres(p, at(a)) - r), prev = lastDist.get(a.id);
       lastDist.set(a.id, d);
@@ -207,17 +273,26 @@
     const t = TYPES[a.type];
     bannerAlert = a;
     $('banner-bubble').style.setProperty('--bg', t.bg);
-    $('banner-bubble').textContent = t.emoji;
-    $('banner-title').textContent = inside ? `You're in a ${t.label.toLowerCase()}` : `${t.label} · ${fmtDist(d)} ahead`;
+    $('banner-bubble').innerHTML = t.emoji;
+    $('banner-title').textContent = inside ? `You're in a ${label(a).toLowerCase()}` : `${label(a)} · ${fmtDist(d)} ahead`;
+    // Same buttons as the report itself.
+    const [k1, k2] = choices(a), canRespond = a.by !== userId && !a.responders[userId];
+    $('banner-yes').hidden = !canRespond || !k2; $('banner-no').hidden = !canRespond;
+    $('banner-yes').disabled = $('banner-no').disabled = false; $('banner-yes').classList.remove('used'); $('banner-no').classList.remove('used');
+    $('banner-yes').textContent = RESPONSES[k1]; $('banner-yes').dataset.kind = k1;
+    $('banner-no').textContent = RESPONSES[k2 || k1]; $('banner-no').dataset.kind = k2 || k1;
     $('banner-sub').textContent = a.note || 'Reported ' + ago(a.created);
     $('banner').classList.toggle('barrier', t.barrier && state.profile.mode === 'wheelchair');
     $('banner').hidden = false;
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => ($('banner').hidden = true), 15000);
     try { navigator.vibrate?.([120, 80, 120]); } catch (e) {}
-    say(inside ? `Heads up! You're in a ${t.label}.` : `Heads up! ${t.label}, ${fmtDist(d).replace(' m', ' metres').replace(' km', ' kilometres')} ahead.`);
+    say(inside ? `Heads up! You're in a ${label(a)}.` : `Heads up! ${label(a)}, ${fmtDist(d).replace(' m', ' metres').replace(' km', ' kilometres')} ahead.`);
   }
-  $('banner-yes').addEventListener('click', () => { if (bannerAlert) vote(bannerAlert.id, 'up'); $('banner').hidden = true; });
-  $('banner-no').addEventListener('click', () => { if (bannerAlert) vote(bannerAlert.id, 'down'); $('banner').hidden = true; });
+  for (const id of ['banner-yes', 'banner-no']) $(id).addEventListener('click', e => {
+    const b = e.currentTarget, a = bannerAlert;
+    if (!a || b.disabled) return;
+    tick(b, () => { respond(a.id, b.dataset.kind); setTimeout(() => ($('banner').hidden = true), 250); });
+  });
 
   // ---------- Trips (distance tracking) ----------
   let trip = null, sim = null;
@@ -345,7 +420,7 @@
     if (plan.basic) notes.push('Backup directions: may not suit wheelchairs');
     $('route-sum').textContent = `${MODES[mode].emoji} ${fmtDist(plan.total)} · about ${mins} min` + (notes.length ? ' · ' + notes.join(' · ') : '');
     const hits = live().filter(a => plan.onRoute.has(a.id)).sort((x, y) => plan.onRoute.get(x.id) - plan.onRoute.get(y.id));
-    $('route-alerts').innerHTML = hits.length ? hits.map(a => `<li>${bubble(a.type)}<div><b>${esc(TYPES[a.type].label)}</b><small>${fmtDist(plan.onRoute.get(a.id))} into the trip</small></div></li>`).join('')
+    $('route-alerts').innerHTML = hits.length ? hits.map(a => `<li>${bubble(a.type)}<div><b>${esc(label(a))}</b><small>${fmtDist(plan.onRoute.get(a.id))} into the trip</small></div></li>`).join('')
       : '<li class="empty">No alerts on this route 🎉</li>';
     $('route-go').disabled = $('route-sim').disabled = false;
   }
@@ -427,20 +502,50 @@
   $('nav-end').addEventListener('click', endNav);
 
   // ---------- Reporting ----------
-  let reporting = false, chosen = null, quick = false;
+  let reporting = false, chosen = null, chosenSub = null, photo = null, quick = false;
   $('type-grid').innerHTML = Object.entries(TYPES).map(([k, t]) => `<button data-type="${k}" id="type-${k}">${bubble(k)}<span>${t.label}</span></button>`).join('');
+  function canSend() { $('report-send').disabled = !chosen || (!!TYPES[chosen].subtypes && !chosenSub); }
   $('type-grid').addEventListener('click', e => {
     const b = e.target.closest('[data-type]'); if (!b) return;
-    chosen = b.dataset.type;
+    chosen = b.dataset.type; chosenSub = null;
     document.querySelectorAll('#type-grid button').forEach(x => x.classList.toggle('on', x === b));
-    $('report-send').disabled = false;
+    // Second step (Footpath blocked): Hazard, Cars or Roadworks.
+    const subs = TYPES[chosen].subtypes;
+    $('sub-grid').innerHTML = subs ? Object.entries(subs).map(([k, st]) =>
+      `<button data-sub="${k}" id="sub-${k}"><div class="bubble" style="--bg:${TYPES[chosen].bg}">${st.emoji}</div><span>${st.label}</span></button>`).join('') : '';
+    $('sub-step').hidden = !subs;
+    $('photo-step').hidden = !TYPES[chosen].photo;
+    if (subs) $('sub-step').scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    canSend();
+  });
+  $('sub-grid').addEventListener('click', e => {
+    const b = e.target.closest('[data-sub]'); if (!b) return;
+    chosenSub = b.dataset.sub;
+    document.querySelectorAll('#sub-grid button').forEach(x => x.classList.toggle('on', x === b));
+    canSend();
+  });
+  // Photos are shrunk to 800 px JPEG so they fit in the phone's storage.
+  $('report-photo').addEventListener('change', e => {
+    const f = e.target.files[0]; photo = null; $('photo-preview').hidden = true;
+    if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const k = Math.min(1, 800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      photo = c.toDataURL('image/jpeg', 0.7); URL.revokeObjectURL(url);
+      $('photo-preview').src = photo; $('photo-preview').hidden = false;
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that photo"); };
+    img.src = url;
   });
   function startReport() {
     if (tab !== 'map') showTab('map');
-    reporting = true; chosen = null;
+    reporting = true; chosen = null; chosenSub = null; photo = null;
     quick = !!(trip && myPos);  // on the move: report right where you are
     $('report-hint').textContent = quick ? 'Reporting right where you are.' : 'Move the map so the circle sits on the spot, then pick one.';
-    $('report-note').value = ''; $('report-send').disabled = true;
+    $('report-note').value = ''; $('report-photo').value = ''; $('photo-preview').hidden = true;
+    $('sub-step').hidden = true; $('photo-step').hidden = true; canSend();
     document.querySelectorAll('#type-grid button').forEach(x => x.classList.remove('on'));
     $('sheet-report').hidden = false; $('crosshair').hidden = quick;
   }
@@ -448,18 +553,28 @@
   $('btn-report').addEventListener('click', () => (reporting ? endReport() : startReport()));
   $('report-cancel').addEventListener('click', endReport);
   $('report-send').addEventListener('click', () => {
-    if (!chosen) return;
+    if ($('report-send').disabled) return;
     const c = map.getCenter(), p = quick ? myPos : [c.lat, c.lng], now = Date.now();
     const a = {
-      id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 6), type: chosen, lat: p[0], lng: p[1],
-      note: $('report-note').value.trim().slice(0, 280), created: now, expires: now + TYPES[chosen].ttlDays * 864e5,
-      up: 1, down: 0, source: 'user', by: state.profile.name || 'You',
+      id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 6), type: chosen, sub: chosenSub,
+      note: $('report-note').value.trim().slice(0, 280), lat: p[0], lng: p[1], created: now, lastStillThere: now,
+      by: userId, byName: state.profile.name || 'Someone', stillThere: 0, fixed: 0, notThere: 0, responders: {}, source: 'user',
     };
-    state.alerts.push(a); state.votes[a.id] = 'up'; state.profile.reports++;
+    if (photo && TYPES[chosen].photo) a.photo = photo;
+    state.alerts.push(a); state.profile.reports++;
     warned.set(a.id, now);
-    save(); endReport(); drawMap(); renderProfile();
-    toast('Alert posted. Thanks for looking out for everyone 💛');
+    try { save(); } catch (e) {}
+    endReport(); drawMap(a.id); renderProfile();
+    showSuccess();
+    toast('Report posted. Thanks for looking out for everyone 💛');
   });
+  let successTimer;
+  function showSuccess() {
+    const el = $('success');
+    el.hidden = false; el.classList.remove('out'); void el.offsetWidth; el.classList.add('in');
+    clearTimeout(successTimer);
+    successTimer = setTimeout(() => { el.classList.add('out'); successTimer = setTimeout(() => { el.hidden = true; el.classList.remove('in', 'out'); }, 250); }, 1000);
+  }
 
   // ---------- Tabs ----------
   let tab = 'map';
@@ -482,7 +597,7 @@
       .sort((x, y) => (wc && TYPES[y.a.type].barrier) - (wc && TYPES[x.a.type].barrier) || x.d - y.d);
     $('alert-list').innerHTML = rows.length ? rows.map(({ a, d }) => `
       <li class="${wc && TYPES[a.type].barrier ? 'barrier' : ''}" data-go="${esc(a.id)}">${bubble(a.type)}
-        <div><b>${esc(TYPES[a.type].label)}</b>${a.note ? `<span>${esc(a.note)}</span>` : ''}<small>${fmtDist(d)} away · ${ago(a.created)}</small></div></li>`).join('')
+        <div><b>${esc(label(a))}</b>${a.note ? `<span>${esc(a.note)}</span>` : ''}<small>${fmtDist(d)} away · ${ago(a.created)}</small></div></li>`).join('')
       : '<li class="empty">Nothing reported nearby. Lovely! ☀️</li>';
   }
   $('only-mine').addEventListener('change', renderAlerts);
@@ -515,7 +630,7 @@
     const p = state.profile, trips = state.trips;
     const total = trips.reduce((s, t) => s + t.km, 0), by = { walk: 0, bike: 0, wheelchair: 0 };
     trips.forEach(t => (by[t.mode] += t.km));
-    const max = Math.max(...Object.values(by), 0.001), checked = Object.keys(state.votes).length - p.reports;
+    const max = Math.max(...Object.values(by), 0.001), checked = p.checkedBefore + Object.keys(state.votes).length;
     $('p-name').value = p.name; $('p-voice').checked = p.voice; $('p-warn').value = String(p.warn);
     $('s-km').textContent = total.toFixed(1);
     $('mode-bars').innerHTML = Object.entries(MODES).map(([k, m]) => `
@@ -526,10 +641,9 @@
       ['🧭', 'Navigator', 'Finish a guided route', trips.some(t => t.guided)],
       ['🔟', '10 km club', 'Travel 10 km in total', total >= 10],
       ['💯', 'Century', 'Travel 100 km in total', total >= 100],
-      ['👀', 'Lookout', 'Post your first alert', p.reports >= 1],
-      ['🦸', 'Community hero', 'Post 10 alerts', p.reports >= 10],
-      ['✅', 'Fact checker', 'Confirm or clear 5 alerts', checked >= 5],
-      ['🐦', 'Magpie survivor', 'Finish a trip through a swooping zone', trips.some(t => t.magpie)],
+      ['👀', 'Lookout', 'Post your first report', p.reports >= 1],
+      ['🦸', 'Community hero', 'Post 10 reports', p.reports >= 10],
+      ['✅', 'Fact checker', 'Respond to 5 reports', checked >= 5],
     ];
     $('badges').innerHTML = badges.map(([e, n, d, got]) => `<li class="${got ? 'got' : ''}"><i>${e}</i><b>${n}</b><span>${d}</span></li>`).join('');
     $('trip-list').innerHTML = trips.length ? trips.slice(0, 10).map(t => `
@@ -546,10 +660,10 @@
   });
 
   // ---------- Start ----------
-  state.alerts = state.alerts.filter(a => a.expires > Date.now() - 864e5);
+  state.alerts = state.alerts.filter(isLive); save();
   setMode(state.profile.mode); setView(state.profile.view); renderProfile();
   watchGps();
 
   // Hooks for automated tests.
-  window.HeadsUp = { onPosition, state, planTo, get nav() { return nav; } };
+  window.HeadsUp = { onPosition, state, planTo, respond, get nav() { return nav; } };
 }

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Heads Up!</title>
-<meta name="claude:search" content="A friendly GPS navigation app for people walking, riding bikes or using wheelchairs. Search for a place, get a route with turn-by-turn directions and a 3D arrow, and get warned on approach about broken lifts, closed footpaths, construction and magpie swooping zones that others reported. A profile tracks kilometres, trips and badges. Soft rounded design with cute emoji alert bubbles.">
-<meta name="description" content="Walking, bike and wheelchair GPS with community alerts: broken lifts, closed footpaths, construction and magpie swooping zones.">
+<meta name="claude:search" content="A friendly GPS navigation app for people walking, riding bikes or using wheelchairs. Search for a place, get a route with turn-by-turn directions and a 3D arrow, and get warned on approach about hazards, broken lifts and escalators, blocked footpaths and steep or uneven surfaces that others reported. A profile tracks kilometres, trips and badges. Soft rounded design with cute emoji alert bubbles.">
+<meta name="description" content="Walking, bike and wheelchair GPS with community alerts: hazards, broken lifts and escalators, blocked footpaths, steep or uneven surfaces.">
 <meta name="theme-color" content="#4c7dff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -17,6 +17,8 @@
 
 <main>
   <div id="map" aria-label="Map"></div>
+  <div id="loading" role="status"><div class="spinner" aria-hidden="true"></div><span>Loading map and reports...</span></div>
+  <div id="success" hidden role="status"><div class="check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b>Report posted</b></div>
   <div id="crosshair" hidden aria-hidden="true"></div>
 
   <!-- Search -->
@@ -75,8 +77,17 @@
     <h2>What's here?</h2>
     <p id="report-hint" class="hint">Move the map so the circle sits on the spot, then pick one.</p>
     <div id="type-grid" class="type-grid"></div>
+    <div id="sub-step" class="step" hidden>
+      <h3>What's blocking it?</h3>
+      <div id="sub-grid" class="type-grid three"></div>
+    </div>
     <label for="report-note">Details (optional)</label>
     <textarea id="report-note" rows="2" placeholder="e.g. Lift to the car park, use the ramp at the other entrance"></textarea>
+    <div id="photo-step" class="step" hidden>
+      <label for="report-photo">Photo (optional)</label>
+      <input id="report-photo" type="file" accept="image/*">
+      <img id="photo-preview" hidden alt="Your photo of the hazard">
+    </div>
     <div class="row">
       <button id="report-cancel" class="ghost">Cancel</button>
       <button id="report-send" class="primary" disabled>Post alert</button>

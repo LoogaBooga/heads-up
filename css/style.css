@@ -39,12 +39,14 @@ main { position: relative; }
   border: 3px solid #fff; box-shadow: 0 4px 12px rgba(40, 55, 110, .22);
 }
 .bubble.big { width: 54px; height: 54px; font-size: 30px; }
-.pin { cursor: pointer; display: grid; justify-items: center; }
-.pin .bubble { border-radius: 50% 50% 50% 50%; }
-.pin::after { content: ''; width: 12px; height: 12px; margin-top: -8px; background: #fff; transform: rotate(45deg); border-radius: 0 0 3px 0; box-shadow: 3px 3px 6px rgba(40, 55, 110, .15); }
+.bubble svg { width: 26px; height: 26px; }
+.bubble.big svg { width: 32px; height: 32px; }
+.pin { cursor: pointer; }
+.pin-in { display: grid; justify-items: center; transform-origin: 50% 100%; transition: transform .2s ease-out; }
+.pin-in::after { content: ''; width: 12px; height: 12px; margin-top: -8px; background: #fff; transform: rotate(45deg); border-radius: 0 0 3px 0; box-shadow: 3px 3px 6px rgba(40, 55, 110, .15); }
 .pin.faded { opacity: .4; }
 .pin.barrier .bubble { border-color: #ff6b6b; }
-.pin.barrier::after { background: #ff6b6b; }
+.pin.barrier .pin-in::after { background: #ff6b6b; }
 
 /* You */
 .me { width: 46px; height: 46px; filter: drop-shadow(0 4px 6px rgba(40, 55, 110, .35)); }
@@ -76,9 +78,8 @@ main { position: relative; }
 /* Approach banner */
 #banner { position: absolute; z-index: 20; left: 12px; right: 12px; top: calc(110px + var(--safe-t)); max-width: 560px; margin: 0 auto;
   background: var(--panel); border-radius: 26px; padding: 14px; display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center;
-  box-shadow: var(--shadow); border: 3px solid #b9a8ff; animation: pop .35s ease-out; }
+  box-shadow: var(--shadow); border: 3px solid #b9a8ff; }
 #banner.barrier { border-color: #ff6b6b; }
-@keyframes pop { from { transform: scale(.9); opacity: 0; } }
 .banner-text { display: grid; }
 .banner-text b { font-size: 18px; font-weight: 900; }
 .banner-text span { font-size: 14px; color: var(--muted); }
@@ -132,6 +133,10 @@ select { min-height: 48px; }
 .type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .type-grid button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; font-size: 14px; line-height: 1.2; border: 3px solid transparent; min-height: 60px; }
 .type-grid button.on { border-color: var(--coral); background: light-dark(#fff0ed, #4a2d2b); }
+.type-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.type-grid.three button { flex-direction: column; text-align: center; justify-content: center; padding: 10px 6px; }
+#photo-preview { display: block; max-width: 100%; max-height: 180px; border-radius: 16px; margin-top: 10px; }
+input[type=file] { font-size: 15px; }
 
 .list { list-style: none; padding: 0; margin: 8px auto 0; }
 .list li { display: flex; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); }
@@ -148,6 +153,11 @@ select { min-height: 48px; }
 .pop small { color: #7a809c; display: block; }
 .pop .row { margin-top: 8px; gap: 6px; }
 .pop .row button { min-height: 40px; padding: 0 8px; font-size: 13px; background: #eef2fb; }
+.pop .photo { display: block; width: 100%; max-height: 160px; object-fit: cover; border-radius: 12px; margin: 6px 0; }
+.pop .mine { margin: 8px 0 0; color: #7a809c; font-weight: 700; }
+button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4d, #9fe3bd); opacity: 1; }
+.pop .row button.used { background: #e3f6ec; color: #1f7a4d; }
+.pop .row button.used[aria-pressed="false"] { background: #eef2fb; color: #7a809c; opacity: .6; }
 .maplibregl-popup-content { border-radius: 20px; padding: 12px; box-shadow: var(--shadow); }
 
 /* Profile */
@@ -178,4 +188,58 @@ select { min-height: 48px; }
 #toast { position: fixed; z-index: 40; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
   padding: 12px 18px; border-radius: 18px; max-width: calc(100% - 32px); font-weight: 700; text-align: center; box-shadow: var(--shadow); }
 
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Loading */
+#loading { position: absolute; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 14px;
+  background: var(--bg); color: var(--muted); font-weight: 800; transition: opacity .3s ease-out, visibility .3s; }
+#loading.gone { opacity: 0; visibility: hidden; }
+.spinner { width: 44px; height: 44px; border-radius: 50%; border: 5px solid var(--soft); border-top-color: var(--blue); animation: spin .8s linear infinite; }
+
+/* Report posted */
+#success { position: absolute; z-index: 45; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 8px;
+  background: var(--panel); border-radius: 28px; padding: 22px 30px; box-shadow: var(--shadow); font-size: 18px; }
+#success.in { animation: pop-in .3s ease-out both; }
+#success.out { animation: fade-out .25s ease-in both; }
+.check { width: 64px; height: 64px; border-radius: 50%; background: #3ac27e; display: grid; place-items: center; }
+.check svg { width: 44px; height: 44px; fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
+#success.in .check svg { animation: draw .35s .12s ease-out forwards; }
+
+/* ---------- Animations (150 to 400 ms; no flashing) ---------- */
+.fab, .row button, .banner-actions button, .type-grid button, .choice button { transition: transform .15s ease-out, background-color .2s; }
+.fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active { transform: scale(.94); }
+#sheet-report:not([hidden]) { animation: sheet-up .3s cubic-bezier(.2, .8, .3, 1); }
+.step:not([hidden]) { animation: slide-in .28s ease-out; }
+.pin-in.drop { animation: drop .4s cubic-bezier(.3, 1.4, .5, 1) both; }
+.pin-in.active { transform: scale(1.15); }
+.pin-in.leaving { animation: shrink-out .3s ease-in forwards; pointer-events: none; }
+.pin-in.near .bubble { animation: pulse 1.6s ease-in-out infinite; }
+.maplibregl-popup-content { animation: card-up .25s ease-out; }
+.maplibregl-popup-content.still { animation: none; }
+#banner:not([hidden]) { animation: banner-down .3s cubic-bezier(.2, .8, .3, 1); }
+.tick { display: inline-block; animation: tick .28s cubic-bezier(.3, 1.6, .5, 1); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes slide-in { from { transform: translateX(28px); opacity: 0; } }
+@keyframes drop { 0% { transform: translateY(-48px); opacity: 0; } 55% { transform: translateY(0); opacity: 1; } 75% { transform: translateY(-8px); } 100% { transform: translateY(0); } }
+@keyframes shrink-out { to { transform: scale(.2); opacity: 0; } }
+/* Soft ring that grows and fades. Slower than the other animations on purpose: a fast
+   repeating pulse starts to look like flashing. */
+@keyframes pulse { 0%, 100% { box-shadow: 0 4px 12px rgba(40, 55, 110, .22), 0 0 0 0 rgba(255, 138, 122, .55); } 60% { box-shadow: 0 4px 12px rgba(40, 55, 110, .22), 0 0 0 14px rgba(255, 138, 122, 0); } }
+@keyframes card-up { from { transform: translateY(12px); opacity: 0; } }
+@keyframes banner-down { from { transform: translateY(-140%); opacity: 0; } }
+@keyframes tick { from { transform: scale(0); } }
+@keyframes pop-in { from { transform: translate(-50%, -50%) scale(.7); opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* Reduce motion: no bounces, slides, scaling or pulses; simple fades only. */
+@media (prefers-reduced-motion: reduce) {
+  .fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active, .pin-in.active { transform: none; }
+  #sheet-report:not([hidden]), .step:not([hidden]), .pin-in.drop, .maplibregl-popup-content:not(.still), #banner:not([hidden]), .tick, #success.in { animation: fade-in .2s ease-out both; }
+  .pin-in.leaving { animation: fade-out .2s ease-in forwards; }
+  #success.in .check svg { animation: none; stroke-dashoffset: 0; }
+  .pin-in.near .bubble { animation: none; box-shadow: 0 0 0 4px rgba(255, 138, 122, .7); }  /* still marked, just not moving */
+  .pin-in.active .bubble { box-shadow: 0 0 0 4px var(--blue); }
+  .spinner { animation: none; border-color: var(--blue); }
+}
