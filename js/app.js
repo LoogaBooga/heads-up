@@ -109,7 +109,13 @@
     map.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': '#8b6cff', 'fill-opacity': 0.12 } });
     map.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#8b6cff', 'line-width': 2, 'line-dasharray': [2, 2] } });
     map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 13 } });
-    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#4c7dff', 'line-width': 8 } });
+    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0a5cff', 'line-width': 8 } });
+    // Hide clutter: park, garden and shelter symbols. (Bus and train stops stay.)
+    const HIDE = ['park', 'garden', 'florist', 'shelter', 'picnic_site', 'grass', 'nature_reserve'];
+    for (const id of ['poi_r1', 'poi_r7', 'poi_r20']) {
+      const f = map.getLayer(id) && map.getFilter(id);
+      if (f) map.setFilter(id, ['all', f, ['!', ['in', ['get', 'class'], ['literal', HIDE]]], ['!', ['in', ['get', 'subclass'], ['literal', HIDE]]]]);
+    }
     drawZones(); drawRoute();
   });
   const setData = (id, data) => map.getSource(id)?.setData(data);
@@ -209,25 +215,57 @@
   // ---------- You: the GPS arrow ----------
   const meEl = document.createElement('div');
   meEl.className = 'me';
-  meEl.innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 4 40 42 24 34 8 42Z" fill="#4c7dff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
+  meEl.innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 4 40 42 24 34 8 42Z" fill="#0a5cff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
   const me = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map', pitchAlignment: 'map' });
-  let meShown = false, myPos = null, heading = null, speed = 0, lastFix = null, follow = false, compass = null;
+  let meShown = false, myPos = null, heading = null, course = null, speed = 0, lastFix = null, follow = false, compass = null;
 
+  // Smooth motion. GPS gives a new position about once a second and the compass jitters,
+  // so every screen frame the arrow glides from where it is towards the newest position and
+  // turns the short way round towards the newest heading. When following, the map moves with it.
+  const view = { pos: null, from: null, to: null, t0: 0, dur: 1, rot: null };
+  let easingUntil = 0, lastFrame = performance.now();
+  // Walking or rolling: the phone's compass shows where you face. Faster (bike): direction of travel.
+  const targetHeading = () => (compass == null || speed > 2.5 ? course : compass) ?? compass;
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(100, now - lastFrame); lastFrame = now;
+    if (!view.to) return;
+    const k = Math.min(1, (now - view.t0) / view.dur);
+    const pos = [view.from[0] + (view.to[0] - view.from[0]) * k, view.from[1] + (view.to[1] - view.from[1]) * k];
+    const want = heading = targetHeading();
+    let turned = false;
+    if (want != null) {
+      if (view.rot == null) view.rot = want;
+      const diff = ((want - view.rot + 540) % 360) - 180;
+      if (Math.abs(diff) > 0.3) { view.rot = (view.rot + diff * (1 - Math.exp(-dt / 110)) + 360) % 360; turned = true; }
+    }
+    const moved = !view.pos || pos[0] !== view.pos[0] || pos[1] !== view.pos[1];
+    view.pos = pos;
+    if (!moved && !turned) return;
+    me.setLngLat(ll(pos)).setRotation(view.rot ?? 0);
+    if (follow && now > easingUntil) map.jumpTo({ center: ll(pos), bearing: view.rot ?? map.getBearing() });
+  }
+  requestAnimationFrame(frame);
+
+  // Swoop to the follow view (zoom, tilt, arrow low on screen); after that, frame() keeps up.
   function camera(instant) {
     if (!myPos) return;
-    const three = state.profile.view === '3d', h = map.getContainer().clientHeight;
+    const three = state.profile.view === '3d', h = map.getContainer().clientHeight, d = instant ? 0 : 600;
     map.easeTo({
-      center: ll(myPos), bearing: heading ?? map.getBearing(), pitch: three ? 60 : 0, zoom: three ? 17.6 : 17,
-      padding: { top: three ? h * 0.38 : h * 0.15, bottom: 0, left: 0, right: 0 }, duration: instant ? 0 : 600,
+      center: ll(view.pos || myPos), bearing: view.rot ?? heading ?? map.getBearing(), pitch: three ? 60 : 0, zoom: three ? 17.6 : 17,
+      padding: { top: three ? h * 0.38 : h * 0.15, bottom: 0, left: 0, right: 0 }, duration: d,
     });
+    easingUntil = performance.now() + d + 30;
   }
   function setFollow(on) {
     follow = on; $('btn-locate').classList.toggle('off', !on && !!myPos);
     if (on) camera();
   }
   map.on('dragstart', e => { if (e.originalEvent) setFollow(false); });
+  map.on('rotatestart', e => { if (e.originalEvent) setFollow(false); });
 
-  // Phone compass, for pointing the arrow when you're standing still.
+  // Phone compass.
   function startCompass() {
     const D = window.DeviceOrientationEvent;
     if (!D || startCompass.on) return;
@@ -236,22 +274,25 @@
     else on();
   }
   function onTurn(e) {
-    const h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? (360 - e.alpha) % 360 : null);
+    let h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null);
     if (h == null) return;
-    compass = h;
-    if (speed < 1) { heading = h; me.setRotation(h); }
+    h += screen.orientation?.angle || 0;   // phone turned sideways
+    compass = (h + 360) % 360;
   }
 
   function onPosition(lat, lng, accuracy = 10, gpsHeading = null, gpsSpeed = null) {
-    const p = [lat, lng];
+    const p = [lat, lng], now = performance.now();
     speed = gpsSpeed ?? (lastFix ? metres(lastFix.p, p) / Math.max(0.5, (Date.now() - lastFix.t) / 1000) : 0);
-    if (gpsHeading != null && !isNaN(gpsHeading) && speed > 0.6) heading = gpsHeading;
-    else if (lastFix && metres(lastFix.p, p) > 5) heading = bearing(lastFix.p, p);
-    else if (compass != null && speed < 1) heading = compass;
+    if (gpsHeading != null && !isNaN(gpsHeading) && speed > 0.6) course = gpsHeading;
+    else if (lastFix && metres(lastFix.p, p) > 5) course = bearing(lastFix.p, p);
     if (!lastFix || metres(lastFix.p, p) > 5) lastFix = { p, t: Date.now() };
+    heading = targetHeading();
 
-    me.setLngLat(ll(p)).setRotation(heading ?? 0);
-    if (!meShown) { me.addTo(map); meShown = true; }
+    // Glide there over about the time since the last position (a big jump just snaps).
+    const far = !view.pos || metres(view.pos, p) > 300;
+    view.from = far ? p : view.pos; view.to = p;
+    view.dur = far ? 1 : Math.min(1500, Math.max(120, now - view.t0)); view.t0 = now;
+    if (!meShown) { me.setLngLat(ll(p)).addTo(map); meShown = true; }
     const first = !myPos;
     myPos = p;
     if (first && landed && !nav) setFollow(true);   // location arrived after the fly-in: glide to it
@@ -259,7 +300,6 @@
     if (nav) navUpdate(p);
     checkAhead(p);
     refreshNearButtons();
-    if (follow) camera();
   }
 
   let watchId = null, gpsWarned = false;
@@ -401,17 +441,24 @@
     else showResults([], pressed ? "Couldn't find that. Try adding the suburb." : 'Press search to look it up');
   }
   // "Where to?" in other languages, gently cycling while the box is empty.
-  const WHERE = ['Where to?', '¿A dónde vas?', 'Où allez-vous ?', 'Wohin?', 'Dove vai?', 'Para onde?', '去哪里？', 'どこへ行きますか？',
-    '어디로 가세요?', 'Đi đâu?', 'إلى أين؟', 'कहाँ जाना है?', 'Πού πάτε;', 'Saan ka pupunta?'];
+  // "Where to?" in the world's most spoken languages. English stays up longer.
+  const WHERE = ['Where to?', '去哪里？', 'कहाँ जाना है?', '¿A dónde vas?', 'Où allez-vous ?', 'إلى أين؟', 'কোথায় যাবেন?', 'Para onde?', 'Куда едем?'];
   let wi = 0;
-  setInterval(() => {
-    const ph = $('q-ph');
-    if ($('q').value || document.activeElement === $('q') || document.hidden) return;
-    ph.classList.add('out');
-    setTimeout(() => { wi = (wi + 1) % WHERE.length; ph.textContent = WHERE[wi]; ph.classList.remove('out'); }, 300);
-  }, 2800);
+  (function cycle() {
+    setTimeout(() => {
+      const ph = $('q-ph');
+      if (!$('q').value && document.activeElement !== $('q') && !document.hidden) {
+        ph.classList.add('out');
+        setTimeout(() => { wi = (wi + 1) % WHERE.length; ph.textContent = WHERE[wi]; ph.classList.remove('out'); }, 300);
+      }
+      cycle();
+    }, wi === 0 ? 6000 : 3000);
+  })();
   const showRecent = () => showResults(state.recent, state.recent.length ? 'Recent places' : null);
   $('q').addEventListener('focus', () => { if (!$('q').value.trim()) showRecent(); });
+  // Tapping anywhere else (map, buttons) closes the list.
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#search')) { showResults([]); if (document.activeElement === $('q')) $('q').blur(); } });
+  $('q').addEventListener('keydown', e => { if (e.key === 'Escape') { showResults([]); $('q').blur(); } });
   $('q').addEventListener('input', () => {
     clearTimeout(searchTimer);
     const q = $('q').value.trim();
@@ -705,5 +752,5 @@
   watchGps();
 
   // Hooks for automated tests.
-  window.HeadsUp = { onPosition, state, planTo, respond, get nav() { return nav; }, get myPos() { return myPos; } };
+  window.HeadsUp = { onPosition, state, planTo, respond, get nav() { return nav; }, get myPos() { return myPos; }, me, map };
 }
