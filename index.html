@@ -69,6 +69,9 @@
     <small id="banner-hint" hidden></small>
   </div>
 
+  <!-- Coming up to stairs, no footpath...: stays until you're past it -->
+  <div id="spot-note" role="status" hidden><div id="spot-pic" class="bubble"></div><div><b id="spot-title"></b><span id="spot-why"></span></div></div>
+
   <div class="fabs">
     <button id="btn-compass" class="fab round" aria-pressed="false" hidden>
       <svg id="needle" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 31 24H17Z" fill="#ff4d5e"/><path d="M24 43 17 24h14Z" fill="#9aa6c8"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg><i aria-hidden="true">N</i>
@@ -158,8 +161,8 @@
       <label class="check"><input type="checkbox" id="p-admin"> Admin mode</label>
       <p class="hint small">Delete any report, place reports anywhere on the map, make reports permanent, block routes and write your own reports. Turn it off to use the app like everyone else.</p>
       <div id="spots-row">
-        <label class="check"><input type="checkbox" id="p-spots"> Show spots that may not be accessible</label>
-        <p class="hint small"><i class="key sure"></i> Stairs only, no footpath, unpaved, steep or gated. <i class="key maybe"></i> Maybe no footpath: check first. Zoom in to see them, tap one to block it.</p>
+        <label class="check"><input type="checkbox" id="p-spots"> Show every access alert on the map</label>
+        <p class="hint small"><i class="key sure"></i> Stairs, no footpath, unpaved, steep or gated. <i class="key maybe"></i> Maybe no footpath. Everyone gets these alerts automatically when they're close. Zoom in and tap one to block it, remove it or add your own words.</p>
       </div>
     </div>
 

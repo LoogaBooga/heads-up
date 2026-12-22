@@ -82,10 +82,10 @@ const Geo = (() => {
     return best;
   }
 
-  async function getJSON(url, ms = 10000) {
+  async function getJSON(url, ms = 10000, options = {}) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
     try {
-      const r = await fetch(url, { signal: ctl.signal });
+      const r = await fetch(url, { ...options, signal: ctl.signal });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } finally { clearTimeout(timer); }
@@ -123,7 +123,7 @@ const Geo = (() => {
     const d = await getJSON('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)), 15000);
     const leg = d.trip.legs[0];
     return {
-      line: decode(leg.shape, 6), km: d.trip.summary.length, sec: d.trip.summary.time,
+      shape: leg.shape, line: decode(leg.shape, 6), km: d.trip.summary.length, sec: d.trip.summary.time,
       steps: leg.maneuvers.map(m => ({
         idx: m.begin_shape_index, text: m.instruction, arrow: VALHALLA_ARROWS[m.type] || 'straight',
         say: m.verbal_pre_transition_instruction || m.instruction,
@@ -154,23 +154,65 @@ const Geo = (() => {
     return { line, km: r.distance / 1000, sec: r.duration, steps, basic: true };
   }
 
-  // avoid: [[lat, lng]] points to route around (reported barriers).
-  async function route(from, to, mode, avoid = []) {
-    const body = {
-      locations: [{ lat: from[0], lon: from[1] }, { lat: to[0], lon: to[1] }],
-      costing: mode === 'bike' ? 'bicycle' : 'pedestrian',
-      directions_options: { units: 'kilometers', language: 'en-US' },
-    };
-    if (mode === 'wheelchair') body.costing_options = { pedestrian: { type: 'wheelchair' } };
-    if (avoid.length) body.exclude_locations = avoid.map(p => ({ lat: p[0], lon: p[1] }));
-    try { return prepare(Object.assign(await valhalla(body), { avoided: avoid.length })); }
-    catch (e) {
-      if (avoid.length) {                       // maybe no way around: try without avoiding
-        delete body.exclude_locations;
-        try { return prepare(Object.assign(await valhalla(body), { avoided: 0, couldntAvoid: true })); } catch (e2) {}
+  // This is a walking, riding and rolling app, so routes stick to footpaths and paths, and only use
+  // the road where there's no other way. (Below 1 = preferred, above 1 = avoided.)
+  const ON_FOOT = { walkway_factor: 0.2, sidewalk_factor: 0.3, driveway_factor: 8, alley_factor: 3 };
+  const COSTING = {
+    walk: ['pedestrian', { ...ON_FOOT }],
+    wheelchair: ['pedestrian', { ...ON_FOOT, type: 'wheelchair', step_penalty: 43200 }],
+    bike: ['bicycle', { bicycle_type: 'Hybrid', use_roads: 0, avoid_bad_surfaces: 0.8 }],
+  };
+  const NO_STAIRS = ['wheelchair', 'bike'];
+  const OFF_ROAD = ['footway', 'sidewalk', 'path', 'pedestrian', 'pedestrian_crossing', 'cycleway', 'steps', 'mountain_bike'];
+  const MAX_AVOID = 50;   // the directions service takes no more
+
+  // What the route is made of: how much is off the road, and the middle of every set of stairs.
+  async function inspect(plan, costing) {
+    const body = { encoded_polyline: plan.shape, costing: costing[0], costing_options: { [costing[0]]: costing[1] }, shape_match: 'walk_or_snap',
+      filters: { action: 'include', attributes: ['edge.use', 'edge.length', 'edge.sidewalk', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'] } };
+    const d = await getJSON('https://valhalla1.openstreetmap.de/trace_attributes', 12000, { method: 'POST', body: JSON.stringify(body) });
+    const line = decode(d.shape, 6), stairs = [];
+    let off = 0, all = 0;
+    for (const e of d.edges) {
+      all += e.length;
+      if (OFF_ROAD.includes(e.use) || (e.sidewalk && e.sidewalk !== 'none')) off += e.length;
+      if (e.use === 'steps') {
+        const a = e.begin_shape_index, b = e.end_shape_index, m = (a + b) >> 1;
+        stairs.push(b - a > 1 ? line[m] : [(line[a][0] + line[b][0]) / 2, (line[a][1] + line[b][1]) / 2]);
       }
     }
-    return prepare(Object.assign(await osrm(from, to, mode), { avoided: 0 }));
+    return { paths: all ? off / all : null, stairs };
+  }
+
+  // avoid: [[lat, lng]] reported barriers to route around. also: other spots to steer clear of if there's room.
+  // The result has: paths (share on footpaths, 0 to 1), hasStairs, checked (false = couldn't check for stairs).
+  async function route(from, to, mode, avoid = [], also = []) {
+    const costing = COSTING[mode], [name, options] = costing;
+    const ask = async points => {
+      const body = { locations: [{ lat: from[0], lon: from[1] }, { lat: to[0], lon: to[1] }], costing: name, costing_options: { [name]: options },
+        directions_options: { units: 'kilometers', language: 'en-US' } };
+      if (points.length) body.exclude_locations = points.slice(0, MAX_AVOID).map(p => ({ lat: p[0], lon: p[1] }));
+      const plan = await valhalla(body);
+      plan.hasStairs = plan.steps.some(s => s.arrow === 'stairs');
+      try { const i = await inspect(plan, costing); plan.stairs = i.stairs; plan.paths = i.paths; plan.hasStairs = i.stairs.length > 0; plan.checked = true; } catch (e) { plan.stairs = []; plan.checked = false; }
+      return plan;
+    };
+    const attempt = async (points, extra) => {
+      let plan = await ask(points);
+      // Stairs on a wheelchair or bike route: block those stairs and look again, a few times.
+      const found = [];
+      for (let i = 0; i < 4 && plan.stairs.length && NO_STAIRS.includes(mode); i++) {
+        found.push(...plan.stairs);
+        try { plan = await ask([...found, ...points]); } catch (e) { break; }   // no way without them
+      }
+      return prepare(Object.assign(plan, extra));
+    };
+    // Give up the least important things first.
+    const tries = [[[...avoid, ...also], { avoided: avoid.length }]];
+    if (also.length) tries.push([avoid, { avoided: avoid.length }]);
+    if (avoid.length) tries.push([[], { avoided: 0, couldntAvoid: true }]);
+    for (const [points, extra] of tries) try { return await attempt(points, extra); } catch (e) {}
+    return prepare(Object.assign(await osrm(from, to, mode), { avoided: 0, checked: false }));
   }
 
   return { ll, metres, bearing, angleDiff, ahead, circle, decode, nearest, snap, photon, nominatim, route };

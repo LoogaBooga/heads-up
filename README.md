@@ -11,7 +11,7 @@ Walking, bike and wheelchair GPS with community alerts.
 - **GPS arrow** like a car sat-nav, in **3D tilted**, **flat 2D** or **street level** view (the button on the map, or Profile). Street level is the point-of-view one: the camera sits just behind you and looks up the street.
 - **Compass**: starts by itself when the app opens. iPhones only allow it after a tap, so there the first tap anywhere turns it on. A compass button shows while the map is turned; tap it to lock the map to north, tap again to unlock.
 - **Looking around**: touching the map pauses following and dragging lets go of it; the locate button brings you back.
-- **Map colours**: our own clean style with bold streets and solid green footpaths, in dark (default), light, or matching the phone.
+- **Map colours**: our own clean style with bold streets and grey footpaths that fade in as you zoom, in dark (default), light, or matching the phone.
 - **Five report types**, each with a matching cartoon icon:
   1. **Hazard**: optional note and optional photo.
   2. **Lift out of order**
@@ -25,10 +25,13 @@ Walking, bike and wheelchair GPS with community alerts.
 - **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
 - **Profile**: travel mode, map view, warning distance, voice on/off, km travelled, routes finished, reports posted and checked, badges.
 - **Animations**: short CSS animations throughout; with the phone's "reduce motion" setting on they become simple fades.
+- **Access alerts** (automatic, nothing to vote on): stairs, no footpath, unpaved, steep, narrow gate (red) and maybe no footpath (amber: none is recorded). As you come up to one, that stretch pulses softly on the map and a small note stays up until you're past it.
+- **Footpaths first**: routes use footpaths and paths, and the road only where there's no other way. Each route shows how much of it is on footpaths.
+- **Who goes where**: walking routes can use stairs. Wheelchair and bike routes never do: every route is checked for stairs, sent around them, and not offered at all if there's no step-free way.
 - **Admin mode** (Profile):
   - Delete reports, place them anywhere, make them permanent, block routes, hide them from the map.
   - **Custom reports**: your own title, description and picture (one of our icons or any emoji), who it's for, and how close someone must be. Hidden ones aren't on the map or in lists for users; they only pop up when someone is near.
-  - **Spots that may not be accessible**: stairs only, no footpath, unpaved, steep or gated (red), and maybe no footpath (dashed amber: nothing is recorded, so check first). Tap one to block that stretch for wheelchairs or everyone, or write a custom report there.
+  - **Every access alert on the map** (see below). Tap one to block that stretch for everyone, remove it if it's wrong, or write a custom report there.
 
 **Admin mode is not secure yet.** There are no accounts, so anyone can switch it on, and blocks and custom reports only work on the phone that made them. Both need the shared backend (Roadmap 1).
 
@@ -41,8 +44,8 @@ Everything is saved **only on the device** for now (browser localStorage). The s
 | Map | OpenFreeMap (tiles.openfreemap.org) | OpenStreetMap data, 3D buildings |
 | Search as you type | Photon (photon.komoot.io) | |
 | Search on Enter | Nominatim (nominatim.openstreetmap.org) | Max 1 request per second; fine for testing, not for a big public launch |
-| Directions | Valhalla (valhalla1.openstreetmap.de) | Has a wheelchair profile and can avoid points |
-| Admin: access spots | Overpass (overpass-api.de) | Only in admin mode, zoomed in. Adds slopes, gates and "no footpath" records; without it, spots come from the map alone |
+| Directions | Valhalla (valhalla1.openstreetmap.de) | Has a wheelchair profile, prefers footpaths, can avoid points, and says where the stairs are |
+| Access alerts | Overpass (overpass-api.de) | Adds slopes, gates and "no footpath" records; without it, spots come from the map alone |
 | Backup directions | OSRM (routing.openstreetmap.de) | Walking and bike only |
 
 These public servers are run by volunteers and are meant for light use. Before a big public launch, move to a paid plan (e.g. Stadia Maps, MapTiler, or your own Valhalla server).
@@ -70,7 +73,7 @@ GPS only works over `https://` (or localhost). The easiest way to try it on your
 | `icons/` | App icons for the home screen |
 | `js/geo.js` | Distance maths, address search, directions |
 | `js/mapstyle.js` | The map's dark and light styles |
-| `js/spots.js` | Admin: finds spots that may not be accessible |
+| `js/spots.js` | Finds stairs, missing footpaths and so on for the access alerts |
 | `js/app.js` | Map, GPS arrow, navigation, alerts, reporting, profile |
 | `vendor/maplibre/` | MapLibre map library (BSD licence) |
 

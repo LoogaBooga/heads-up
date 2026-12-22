@@ -49,6 +49,7 @@
     state.v = 3;
   }
   state.recent = state.recent || [];
+  state.cleared = state.cleared || [];   // access spots an admin has said are fine
   state.alerts = state.alerts.filter(a => TYPES[a.type]);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 
@@ -126,7 +127,7 @@
   });
   const empty = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
-    for (const id of ['zones', 'route', 'spots']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
+    for (const id of ['zones', 'route', 'spots', 'glow']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
     map.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': '#8b6cff', 'fill-opacity': 0.12 } });
     map.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#8b6cff', 'line-width': 2, 'line-dasharray': [2, 2] } });
     // The route goes over the streets but under the buildings and names.
@@ -134,19 +135,24 @@
     const w = extra => ['interpolate', ['exponential', 2], ['zoom'], 12, 5 + extra, 17, 8 + extra, 21, 60 + extra * 5];
     map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.routeEdge, 'line-width': w(4) } }, 'building');
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.route, 'line-width': w(0) } }, 'building');
-    // Admin: places that may not be accessible. Solid red = the map data says so, dashed amber = our guess.
+    // Places that may be hard to get through. Solid red = the map data says so, dashed amber = our guess.
+    // Admins see them all; everyone sees the one they're coming up to, softly pulsing (the glow layers).
     const red = '#ff4d5e', amber = '#ffb020', line = ['==', ['geometry-type'], 'LineString'], sure = ['==', ['get', 'sure'], true];
-    const sw = ['interpolate', ['linear'], ['zoom'], 14, 2.5, 18, 6, 21, 14];
-    map.addLayer({ id: 'spots-sure', type: 'line', source: 'spots', minzoom: 14, filter: ['all', line, sure], layout: round, paint: { 'line-color': red, 'line-width': sw } }, 'building');
-    map.addLayer({ id: 'spots-maybe', type: 'line', source: 'spots', minzoom: 14, filter: ['all', line, ['!', sure]], paint: { 'line-color': amber, 'line-width': sw, 'line-dasharray': [1.6, 1.2] } }, 'building');
+    const sw = ['interpolate', ['linear'], ['zoom'], 14, 2.5, 18, 6, 21, 14], see = ['interpolate', ['linear'], ['zoom'], 14, 0, 15, 1];
+    map.addLayer({ id: 'spots-sure', type: 'line', source: 'spots', minzoom: 14, filter: ['all', line, sure], layout: round, paint: { 'line-color': red, 'line-width': sw, 'line-opacity': see } }, 'building');
+    map.addLayer({ id: 'spots-maybe', type: 'line', source: 'spots', minzoom: 14, filter: ['all', line, ['!', sure]], paint: { 'line-color': amber, 'line-width': sw, 'line-dasharray': [1.6, 1.2], 'line-opacity': see } }, 'building');
     map.addLayer({ id: 'spots-point', type: 'circle', source: 'spots', minzoom: 15, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': red, 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+    const tint = ['case', ['get', 'sure'], red, amber], slow = { duration: reduced() ? 0 : PULSE, delay: 0 };
+    map.addLayer({ id: 'glow-wide', type: 'line', source: 'glow', filter: line, layout: round, paint: { 'line-color': tint, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 12, 18, 26, 21, 120], 'line-blur': ['interpolate', ['exponential', 2], ['zoom'], 14, 6, 18, 14, 21, 60], 'line-opacity': 0.1, 'line-opacity-transition': slow } }, 'building');
+    map.addLayer({ id: 'glow-line', type: 'line', source: 'glow', filter: line, layout: round, paint: { 'line-color': tint, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 3, 18, 8, 21, 40], 'line-opacity': 0.3, 'line-opacity-transition': slow } }, 'building');
+    map.addLayer({ id: 'glow-point', type: 'circle', source: 'glow', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': red, 'circle-radius': 20, 'circle-blur': 0.5, 'circle-opacity': 0.2, 'circle-opacity-transition': slow } });
     // Hide clutter: park, garden and shelter symbols. (Bus and train stops stay.)
     const HIDE = ['park', 'garden', 'florist', 'shelter', 'picnic_site', 'grass', 'nature_reserve'];
     for (const id of ['poi_r1', 'poi_r7', 'poi_r20']) {
       const f = map.getLayer(id) && map.getFilter(id);
       if (f) map.setFilter(id, ['all', f, ['!', ['in', ['get', 'class'], ['literal', HIDE]]], ['!', ['in', ['get', 'subclass'], ['literal', HIDE]]]]);
     }
-    drawZones(); drawRoute(); drawSpots(); showBuildings();
+    drawZones(); drawRoute(); drawSpots(); drawGlow(); showBuildings();
   });
   const setData = (id, data) => map.getSource(id)?.setData(data);
   const lineFeature = pts => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts.map(ll) } });
@@ -294,29 +300,32 @@
   });
   $('admin-pill').addEventListener('click', () => showTab('profile'));
 
-  // Places that may not be accessible (see spots.js): shown to admins only, who can tap one to block it.
+  // Places that may be hard to get through (see spots.js). Everyone gets alerts for them (checkSpots,
+  // below); only admins see them all on the map and can tap one.
   const spotsOn = () => isAdmin() && state.profile.spots;
-  const drawSpots = () => setData('spots', spotsOn() ? Spots.geojson() : empty);
-  let roughAt = null, spotTimer = null, spotFailed = 0, spotPop = null, spotAt = null;
+  const drawSpots = () => setData('spots', spotsOn() ? Spots.geojson(Spots.list(state.cleared)) : empty);
+  const roughAt = {};
+  let spotTimer = null, spotFailed = 0, spotPop = null, spotAt = null;
   function loadSpots() {
     // A plain delay, not "wait until the map is still": when following you the map never stops.
-    if (!spotsOn() || spotTimer || map.getZoom() < 15) return;
+    if (spotTimer || map.getZoom() < 15) return;
     spotTimer = setTimeout(async () => {
       spotTimer = null;
-      if (!spotsOn()) return;
-      const c = near(true), y = 0.008, x = 0.008;
+      const slot = follow && myPos ? 'me' : 'view', c = near(slot === 'view'), was = roughAt[slot];
       // From the map first (again once you've moved on, or if it was still loading).
-      if (!roughAt || !roughAt.whole || metres(roughAt.c, c) > 150) {
-        roughAt = { c, whole: map.isSourceLoaded('openmaptiles') };
-        Spots.fromTiles(map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation' }), [c[0] - 0.006, c[1] - 0.006, c[0] + 0.006, c[1] + 0.006]);
-        drawSpots();
-        if (!roughAt.whole) map.once('idle', loadSpots);
+      if (!was || !was.whole || metres(was.c, c) > 150) {
+        const whole = map.isSourceLoaded('openmaptiles');
+        roughAt[slot] = { c, whole };
+        Spots.fromTiles(map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation' }), [c[0] - 0.006, c[1] - 0.006, c[0] + 0.006, c[1] + 0.006], slot);
+        spotsChanged();
+        if (!whole) map.once('idle', loadSpots);
       }
       if (Date.now() - spotFailed < 60000) return;
-      try { if (await Spots.load([c[0] - y, c[1] - x, c[0] + y, c[1] + x])) drawSpots(); }
+      try { if (await Spots.load([c[0] - 0.008, c[1] - 0.008, c[0] + 0.008, c[1] + 0.008])) spotsChanged(); }
       catch (e) { spotFailed = Date.now(); }   // keep the ones from the map; try again in a minute
     }, 900);
   }
+  function spotsChanged() { drawSpots(); if (myPos) checkSpots(myPos); }
   map.on('moveend', loadSpots);
   $('p-spots').addEventListener('change', e => { state.profile.spots = e.target.checked; save(); drawSpots(); loadSpots(); });
   function openSpot(e) {
@@ -334,8 +343,9 @@
     spotPop?.remove();
     spotPop = new maplibregl.Popup({ offset: 10, closeButton: false, maxWidth: '290px' }).setLngLat(ll(p)).setHTML(`<div class="pop">
       <div class="bubble" style="--bg:${k.sure ? '#ffe1e1' : '#fff0cc'}">${icon(k.icon)}</div><div><b>${k.title}</b><p>${k.why}</p>
+      <small>Automatic alert. ${k.avoid.length ? `${k.avoid.map(m => ({ wheelchair: 'Wheelchairs', bike: 'bikes' })[m]).join(' and ')} are sent another way.` : 'Directions use footpaths instead where they can.'}</small>
       <div class="admin-box"><div class="admin-head">${icon('shield')} Admin</div><div class="row">
-        <button data-spot="wheelchair">Block for wheelchairs</button><button data-spot="all">Block for everyone</button>
+        <button data-spot="all">Block for everyone</button><button data-spot="clear">It's fine, remove it</button>
         <button data-spot="report">Write a custom report</button></div></div></div></div>`).addTo(map);
     return true;
   }
@@ -344,9 +354,13 @@
     const { p, kind } = spotAt, k = Spots.KINDS[kind], title = k.title.replace('Maybe no', 'No');
     spotPop?.remove();
     if (what === 'report') return startCustom(p, title, k.icon);
-    addReport({ type: 'custom', title, icon: k.icon, note: 'Directions go around this.', modes: what === 'all' ? [...ALL] : ['wheelchair'],
+    if (what === 'clear') {
+      state.cleared.push({ kind, lat: p[0], lng: p[1] }); save(); spotsChanged();
+      return toast('Removed. No more alerts for this one.');
+    }
+    addReport({ type: 'custom', title, icon: k.icon, note: 'Directions go around this.', modes: [...ALL],
       block: true, permanent: true, hidden: true, range: 50 }, p);
-    toast(what === 'all' ? 'Blocked. Directions will go around this stretch.' : 'Blocked for wheelchairs. Others can still go this way.');
+    toast('Blocked. Directions will go around this stretch.');
   }
 
   // ---------- You: the GPS arrow ----------
@@ -523,6 +537,7 @@
     trackKm(p, accuracy, speed);
     if (nav) navUpdate(p);
     checkAhead(p);
+    checkSpots(p); loadSpots();
     refreshNearButtons();
   }
 
@@ -572,6 +587,55 @@
       if (ahead) { warned.set(a.id, Date.now()); warn(a, Math.round(dist), d === 0 && r > 0); break; }
     }
   }
+
+  // ---------- Access alerts ----------
+  // Stairs, no footpath, unpaved and so on, as you come up to them: that stretch pulses softly on the
+  // map and a small note stays up until you're past it. Nothing to vote on.
+  const PULSE = 900;   // ms each way; slow on purpose, so it glows rather than flashes
+  let nearSpots = [], spotSaid = new Map(), bright = false;
+  function checkSpots(p) {
+    const mode = state.profile.mode, range = mode === 'bike' ? 60 : 35, next = [];
+    for (const s of Spots.list(state.cleared)) {
+      if (!Spots.KINDS[s.kind].alert.includes(mode)) continue;
+      const first = s.point || s.line[0];
+      if (Math.abs(first[0] - p[0]) > 0.02 || Math.abs(first[1] - p[1]) > 0.02) continue;
+      const q = s.point || Geo.snap([s.line], p), d = metres(p, q);
+      if (d > range + 15) continue;
+      if (nav && !onMyWay(s)) continue;
+      const turn = heading == null || d < 3 ? 0 : angleDiff(heading, bearing(p, q)), was = nearSpots.some(n => n.key === Spots.key(s));
+      const on = d <= 9;
+      if (on || turn <= (was ? 100 : 40) && d <= range + (was ? 10 : 0)) next.push({ s, d, on, key: Spots.key(s) });
+    }
+    next.sort((a, b) => a.d - b.d);
+    const changed = next.map(n => n.key).sort().join() !== nearSpots.map(n => n.key).sort().join();
+    nearSpots = next;
+    if (changed) drawGlow();
+    if (!next.length) return reveal($('spot-note'), false);
+    const { s, d, on } = next[0], k = Spots.KINDS[s.kind], el = $('spot-note');
+    $('spot-pic').innerHTML = icon(k.icon); $('spot-pic').style.setProperty('--bg', k.sure ? '#ffe1e1' : '#fff0cc');
+    $('spot-title').textContent = on ? k.title : `${k.title} · ${fmtDist(Math.max(5, d))} ahead`;
+    $('spot-why').textContent = k.why;
+    el.classList.toggle('maybe', !k.sure);
+    if (el.hidden || el.classList.contains('closing')) reveal(el, true);
+    // Say it once per stretch of the same thing, not at every corner.
+    if (Date.now() - (spotSaid.get(s.kind) || 0) > 90000) { try { navigator.vibrate?.(80); } catch (e) {} say(`${k.title}. ${k.why}`); }
+    spotSaid.set(s.kind, Date.now());
+  }
+  // Following a route: only what the route goes along, not streets it just crosses.
+  function onMyWay(s) {
+    const pts = s.line || [s.point];
+    let hits = 0;
+    for (const q of pts) { const n = Geo.nearest(nav.plan, q); if (n.dist <= 12 && n.along >= nav.along - 15 && n.along < nav.along + 120) hits++; }
+    return hits >= Math.min(s.kind === 'steps' ? 2 : 3, pts.length);
+  }
+  const drawGlow = () => setData('glow', Spots.geojson(nearSpots.map(n => n.s)));
+  setInterval(() => {
+    if (!nearSpots.length || document.hidden || !map.getLayer('glow-line')) return;
+    bright = reduced() ? true : !bright;   // "reduce motion": steady, no pulse
+    map.setPaintProperty('glow-wide', 'line-opacity', bright ? 0.45 : 0.08);
+    map.setPaintProperty('glow-line', 'line-opacity', bright ? 0.85 : 0.25);
+    map.setPaintProperty('glow-point', 'circle-opacity', bright ? 0.7 : 0.15);
+  }, PULSE);
 
   let bannerAlert = null, bannerTimer;
   function warn(a, d, inside) {
@@ -687,10 +751,21 @@
   let plan = null, dest = null;
   function drawRoute() { setData('route', plan ? lineFeature(plan.line) : empty); }
 
-  // Barriers to go around: the 50 closest to this trip (the directions service takes no more).
+  // Reported barriers to go around: the 40 closest to this trip (the service takes 50, and we keep room for stairs).
   function barriers(from, to, mode) {
     return live().filter(a => blocks(a, mode)).map(at).filter(p => metres(p, from) > 40 && metres(p, to) > 40)
-      .sort((a, b) => metres(a, from) + metres(a, to) - metres(b, from) - metres(b, to)).slice(0, 50);
+      .sort((a, b) => metres(a, from) + metres(a, to) - metres(b, from) - metres(b, to)).slice(0, 40);
+  }
+  // Known gates, steep paths and so on that this traveller shouldn't be sent through. (Stairs are checked in geo.js.)
+  function hardSpots(from, to, mode) {
+    return Spots.list(state.cleared).filter(s => s.kind !== 'steps' && s.kind !== 'unpaved' && Spots.KINDS[s.kind].avoid.includes(mode)).map(s => s.point || s.line[s.line.length >> 1])
+      .filter(p => metres(p, from) > 40 && metres(p, to) > 40).sort((a, b) => metres(a, from) + metres(a, to) - metres(b, from) - metres(b, to)).slice(0, 10);
+  }
+  // Wheelchairs and bikes never get a route with stairs; wheelchairs also not one we couldn't check.
+  function whyNot(p, mode) {
+    if (mode !== 'walk' && p.hasStairs) return "Every way we found has stairs, so we can't guide you there. Try a nearby street or another entrance.";
+    if (mode === 'wheelchair' && p.basic) return "We can't check for stairs right now, so we won't guide you. Please try again soon.";
+    return '';
   }
   async function planTo(r, from) {
     dest = r;
@@ -704,7 +779,7 @@
     const mode = state.profile.mode;
     // Route around reported barriers that matter for how you travel.
     const avoid = barriers(from, [r.lat, r.lng], mode);
-    try { plan = await Geo.route(from, [r.lat, r.lng], mode, avoid); }
+    try { plan = await Geo.route(from, [r.lat, r.lng], mode, avoid, hardSpots(from, [r.lat, r.lng], mode)); }
     catch (e) { plan = null; $('route-sum').textContent = "Couldn't reach the directions service. Check your connection and try again."; return; }
     if (dest !== r) return;
     plan.from = from;
@@ -715,15 +790,19 @@
     map.fitBounds(b, { padding: { top: 90, bottom: $('sheet-route').offsetHeight + 30, left: 40, right: 40 }, pitch: 0, bearing: 0, maxZoom: 17 });
     setFollow(false);
     const mins = Math.max(1, Math.round(plan.total / MODES[mode].speed / 60));
-    const notes = [];
+    const notes = [], stop = whyNot(plan, mode);
+    if (plan.paths != null) notes.push(`${Math.round(plan.paths * 100)}% on footpaths${mode === 'bike' ? ' and bike paths' : ''}`);
+    if (mode !== 'walk' && plan.checked && !plan.hasStairs) notes.push('No stairs');
+    if (mode === 'walk' && plan.hasStairs) notes.push('Includes stairs');
     if (plan.avoided) notes.push(`Avoiding ${plan.avoided} reported barrier${plan.avoided > 1 ? 's' : ''}`);
     if (plan.couldntAvoid) notes.push("Couldn't find a way around every barrier");
-    if (plan.basic) notes.push('Backup directions: may not suit wheelchairs');
+    if (plan.basic) notes.push("Backup directions: can't check for stairs");
     $('route-sum').textContent = `${MODES[mode].label} · ${fmtDist(plan.total)} · about ${mins} min` + (notes.length ? ' · ' + notes.join(' · ') : '');
     const hits = visible().filter(a => plan.onRoute.has(a.id)).sort((x, y) => plan.onRoute.get(x.id) - plan.onRoute.get(y.id));
     $('route-alerts').innerHTML = hits.length ? hits.map(a => `<li>${bubble(a)}<div><b>${esc(label(a))}</b><small>${fmtDist(plan.onRoute.get(a.id))} into the route</small></div></li>`).join('')
       : '<li class="empty">No alerts on this route</li>';
-    $('route-go').disabled = false;
+    if (stop) $('route-sum').textContent = stop;
+    $('route-go').disabled = !!stop;
   }
   // Which alerts sit on the route, and how far along it.
   function markOnRoute(p) {
@@ -778,8 +857,9 @@
     const mode = state.profile.mode;
     const avoid = barriers(p, [dest.lat, dest.lng], mode);
     try {
-      const np = await Geo.route(p, [dest.lat, dest.lng], mode, avoid);
+      const np = await Geo.route(p, [dest.lat, dest.lng], mode, avoid, hardSpots(p, [dest.lat, dest.lng], mode));
       if (!nav) return;
+      if (whyNot(np, mode)) { toast('No step-free way from here. Head back to your route.'); say('No step-free way from here. Head back to your route.'); return; }
       markOnRoute(np); plan = np; nav.plan = np; nav.seg = 0; nav.spoke = new Set(); drawRoute();
     } catch (e) { toast("Couldn't get new directions. Keep going or try again."); }
   }
@@ -991,6 +1071,7 @@
     state.profile.mode = mode; save();
     document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
     drawMap(); renderAlerts();
+    if (myPos) checkSpots(myPos);
   }
   document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); toast(`${MODES[b.dataset.mode].label} mode`); }));
   const VIEWS = { '3d': '3D', '2d': '2D', pov: 'Street' };

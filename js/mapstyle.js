@@ -6,17 +6,17 @@ const MapStyle = (() => {
     dark: {
       bg: '#171c2c', built: '#1b2133', park: '#1c3b35', wood: '#1a352f', pitch: '#22483f', sand: '#3a3a35', water: '#1b4272', special: '#232a42',
       building: '#2b334d', building3d: '#39435f', edge: '#0d111c',
-      service: '#38425f', minor: '#4c5878', mid: '#5d6b90', major: '#7382ab', motorway: '#8f86c9', rail: '#5a6078',
-      path: '#5fe3b5', pathEdge: '#0f3a30', plaza: '#24463f',
-      text: '#dfe5fa', soft: '#a7b1d1', pathText: '#9df0d2', waterText: '#8fc1f5', halo: '#121624',
+      service: '#2c3550', minor: '#3a4566', mid: '#4a5780', major: '#61709c', motorway: '#8f86c9', rail: '#5a6078',
+      path: '#9298a6', pathEdge: '#10131c', plaza: '#343946',
+      text: '#dfe5fa', soft: '#a7b1d1', pathText: '#c3c8d4', waterText: '#8fc1f5', halo: '#121624',
       route: '#2f8bff', routeEdge: '#ffffff', sky: '#0c1326', horizon: '#2c3f6e',
     },
     light: {
       bg: '#f2f4f9', built: '#eceff6', park: '#cdebd0', wood: '#bfe2c4', pitch: '#b9dfbf', sand: '#f5ecc8', water: '#a5d3fb', special: '#e9e6f4',
       building: '#dde2ee', building3d: '#d3daea', edge: '#b3bdd3',
       service: '#ffffff', minor: '#ffffff', mid: '#fff3cf', major: '#ffe29a', motorway: '#ffc978', rail: '#a9b0c4',
-      path: '#12a87a', pathEdge: '#ffffff', plaza: '#d8f0e4',
-      text: '#2b2f45', soft: '#59607e', pathText: '#0b6e50', waterText: '#2d6ba6', halo: '#ffffff',
+      path: '#6b7180', pathEdge: '#ffffff', plaza: '#d9dce3',
+      text: '#2b2f45', soft: '#59607e', pathText: '#4a5060', waterText: '#2d6ba6', halo: '#ffffff',
       route: '#0a5cff', routeEdge: '#ffffff', sky: '#6fb7ff', horizon: '#e6f2ff',
     },
   };
@@ -27,6 +27,9 @@ const MapStyle = (() => {
   const width = (m, far, extra = 0) => ['interpolate', ['exponential', 2], ['zoom'], 8, far * 0.3 + extra * 0.3, 12, far + extra * 0.6,
     16, Math.max(m * PX_PER_M_22 / 64, far * 2) + extra, 22, m * PX_PER_M_22 + extra * 8];
 
+  // Small things fade in as you zoom in, and out again, instead of popping. The map data itself
+  // only has footpaths from zoom 14, so they start there fully see-through.
+  const fade = (z, full = 1, over = 1) => ['interpolate', ['linear'], ['zoom'], z, 0, z + over, full];
   const ROADS = [   // drawn in this order, small to large: [name, classes, metres, px at zoom 12, first zoom]
     ['service', ['service', 'track'], 4.5, 0.4, 14],
     ['minor', ['minor', 'busway'], 9, 0.8, 12],
@@ -50,6 +53,7 @@ const MapStyle = (() => {
     const text = (id, layer, colour, filter, layout, more = {}) => ({ id, type: 'symbol', source: tiles, 'source-layer': layer, ...(filter && { filter }),
       layout: { 'text-field': NAME, 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-max-width': 8, ...layout },
       paint: { 'text-color': colour, 'text-halo-color': c.halo, 'text-halo-width': 1.8 }, ...more });
+    const faded = (colour, w, z) => ({ paint: { 'line-color': colour, 'line-width': w, 'line-opacity': fade(z) } });
     const onRoad = (classes, tunnel) => ['all', isLine, isClass(classes), [tunnel ? '==' : '!=', ['get', 'brunnel'], 'tunnel']];
     const path = ['all', isLine, isClass(['path', 'pedestrian']), ['!=', ['get', 'subclass'], 'corridor']];
     const steps = ['==', ['get', 'subclass'], 'steps'];
@@ -76,15 +80,15 @@ const MapStyle = (() => {
         ...ROADS.map(([n, k, m, far, z]) => line('tunnel-' + n, 'transportation', c[n], width(m, far), onRoad(k, true), { minzoom: z, paint: { 'line-color': c[n], 'line-width': width(m, far), 'line-opacity': 0.35 } })),
         line('rail', 'transportation', c.rail, width(1.6, 0.8), ['all', isLine, isClass(['rail', 'transit'])], { layout: {}, minzoom: 11 }),
         // All outlines first, then all roads, so junctions join up cleanly.
-        ...ROADS.map(([n, k, m, far, z]) => line('edge-' + n, 'transportation', c.edge, width(m, far, 2), onRoad(k), { minzoom: z })),
-        ...ROADS.map(([n, k, m, far, z]) => line('road-' + n, 'transportation', c[n], width(m, far), onRoad(k), { minzoom: z })),
-        // Footpaths: one solid, bright line. Stairs get a stepped pattern so they read as stairs.
-        line('path-edge', 'transportation', c.pathEdge, width(2.6, 0.6, 1.6), path, { minzoom: 14 }),
-        line('path', 'transportation', c.path, width(2.6, 0.6), ['all', path, ['!', steps]], { minzoom: 14 }),
-        line('stairs', 'transportation', c.path, width(2.6, 0.6), ['all', path, steps], { minzoom: 14, layout: {}, paint: { 'line-color': c.path, 'line-width': width(2.6, 0.6), 'line-dasharray': [0.35, 0.25] } }),
-        fill('building', 'building', c.building, null, { minzoom: 14 }),
+        ...ROADS.map(([n, k, m, far, z]) => line('edge-' + n, 'transportation', c.edge, width(m, far, 2), onRoad(k), { minzoom: z, ...faded(c.edge, width(m, far, 2), z) })),
+        ...ROADS.map(([n, k, m, far, z]) => line('road-' + n, 'transportation', c[n], width(m, far), onRoad(k), { minzoom: z, ...faded(c[n], width(m, far), z) })),
+        // Footpaths: one solid grey line, like concrete. Stairs get a stepped pattern so they read as stairs.
+        line('path-edge', 'transportation', c.pathEdge, width(2.6, 0.6, 1.6), path, { minzoom: 14, ...faded(c.pathEdge, width(2.6, 0.6, 1.6), 14) }),
+        line('path', 'transportation', c.path, width(2.6, 0.6), ['all', path, ['!', steps]], { minzoom: 14, ...faded(c.path, width(2.6, 0.6), 14) }),
+        line('stairs', 'transportation', c.path, width(2.6, 0.6), ['all', path, steps], { minzoom: 14, layout: {}, paint: { 'line-color': c.path, 'line-width': width(2.6, 0.6), 'line-dasharray': [0.35, 0.25], 'line-opacity': fade(14) } }),
+        fill('building', 'building', c.building, null, { minzoom: 14, paint: { 'fill-color': c.building, 'fill-opacity': fade(14) } }),
         { id: 'building-3d', type: 'fill-extrusion', source: tiles, 'source-layer': 'building', minzoom: 15, filter: ['!', ['has', 'hide_3d']],
-          paint: { 'fill-extrusion-color': c.building3d, 'fill-extrusion-height': ['get', 'render_height'], 'fill-extrusion-base': ['get', 'render_min_height'], 'fill-extrusion-opacity': 0.85 } },
+          paint: { 'fill-extrusion-color': c.building3d, 'fill-extrusion-height': ['get', 'render_height'], 'fill-extrusion-base': ['get', 'render_min_height'], 'fill-extrusion-opacity': fade(15, 0.85) } },
         line('border', 'boundary', c.soft, 1, ['all', ['<=', ['coalesce', ['get', 'admin_level'], 99], 4], ['!=', ['get', 'maritime'], 1]], { maxzoom: 12, paint: { 'line-color': c.soft, 'line-opacity': 0.4, 'line-dasharray': [3, 2] } }),
         text('name-water', 'water_name', c.waterText, null, { 'text-font': ['Noto Sans Italic'] }, { minzoom: 12 }),
         text('name-path', 'transportation_name', c.pathText, isClass(['path']), { 'symbol-placement': 'line', 'text-pitch-alignment': 'viewport', 'text-size': 12 }, { minzoom: 16 }),

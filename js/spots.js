@@ -1,4 +1,4 @@
-// Admin only: places that may not be accessible (stairs only, no footpath, unpaved path...),
+// Places that may be hard to get through (stairs, no footpath, unpaved path...),
 // worked out from OpenStreetMap data, in two steps:
 // 1. Straight away from the map itself (stairs, unpaved paths, streets with no footpath drawn).
 // 2. Then from the public Overpass service, which also knows about "sidewalk=no", slopes, gates and
@@ -9,15 +9,17 @@ const Spots = (() => {
   const STREETS = ['residential', 'unclassified', 'tertiary', 'secondary', 'primary'];
   const PATHS = ['footway', 'path', 'pedestrian', 'cycleway', 'steps'];
   const UNPAVED = ['unpaved', 'gravel', 'fine_gravel', 'dirt', 'earth', 'ground', 'grass', 'sand', 'mud', 'woodchips', 'pebblestone', 'rock'];
-  // sure: false = our best guess, because the map data doesn't say.
+  // Every spot is an automatic alert. sure: false = our best guess, because the map data doesn't say.
+  // why: shown to everyone, so it has to make sense on foot, on a bike and in a wheelchair.
+  // alert: who gets told. avoid: who is never sent this way (as far as we know about it).
   const KINDS = {
-    steps:   { title: 'Stairs only', icon: 'stepsOnly', sure: true, why: 'These are stairs, with no ramp recorded.' },
-    nopath:  { title: 'No footpath', icon: 'noFootpath', sure: true, why: 'The map data says this street has no footpath.' },
-    maybe:   { title: 'Maybe no footpath', icon: 'noFootpath', sure: false, why: "No footpath is recorded along here. It may just be missing from the map, so check first." },
-    nowheel: { title: 'Not wheelchair accessible', icon: 'wheelchair', sure: true, why: 'The map data says wheelchairs can\'t use this.' },
-    unpaved: { title: 'Unpaved path', icon: 'surface', sure: true, why: 'Loose or soft ground, which can be hard to roll on.' },
-    steep:   { title: 'Steep path', icon: 'surface', sure: true, why: 'Recorded as steeper than 1 in 12.' },
-    barrier: { title: 'Gate or barrier', icon: 'blocked', sure: true, why: 'A gate or barrier that wheelchairs and prams may not fit through.' },
+    steps:   { title: 'Stairs', icon: 'stepsOnly', sure: true, why: 'Stairs here, with no ramp recorded.', alert: ALL, avoid: ['wheelchair', 'bike'] },
+    nopath:  { title: 'No footpath', icon: 'noFootpath', sure: true, why: 'This street has no footpath. Watch for cars.', alert: ALL, avoid: [] },
+    maybe:   { title: 'Maybe no footpath', icon: 'noFootpath', sure: false, why: 'There may be no footpath along here. Watch for cars.', alert: ALL, avoid: [] },
+    nowheel: { title: 'Limited access', icon: 'wheelchair', sure: true, why: 'Not everyone can get through here.', alert: ['wheelchair'], avoid: ['wheelchair'] },
+    unpaved: { title: 'Unpaved path', icon: 'surface', sure: true, why: 'Loose, soft or bumpy ground. Take it slowly.', alert: ALL, avoid: ['wheelchair'] },
+    steep:   { title: 'Steep path', icon: 'surface', sure: true, why: 'Steep slope. Take it slowly.', alert: ALL, avoid: ['wheelchair'] },
+    barrier: { title: 'Narrow gate', icon: 'blocked', sure: true, why: 'Gate or barrier that may be a tight fit.', alert: ALL, avoid: ['wheelchair', 'bike'] },
   };
 
   function pathKind(t) {
@@ -108,9 +110,9 @@ const Spots = (() => {
     } finally { busy = false; }
   }
   // Step 1: roads and paths from the map tiles, turned into the same shape as step 2's data.
-  let rough = [];
+  const rough = { me: [], view: [] };   // around you, and around wherever the map is looking
   const TILE_CLASS = { minor: 'residential', tertiary: 'tertiary', secondary: 'secondary', primary: 'primary' };
-  function fromTiles(features, box) {
+  function fromTiles(features, box, slot) {
     const elements = [];
     for (const f of features) {
       const p = f.properties, highway = p.class === 'path' || p.class === 'pedestrian' ? (PATHS.includes(p.subclass) ? p.subclass : 'path') : TILE_CLASS[p.class];
@@ -118,14 +120,22 @@ const Spots = (() => {
       for (const l of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates)
         elements.push({ type: 'way', tags: { highway, surface: p.surface }, geometry: l.map(c => ({ lat: c[1], lon: c[0] })) });
     }
-    rough = classify(elements, box);
+    rough[slot] = classify(elements, box);
   }
+  const key = s => { const p = s.point || s.line[s.line.length >> 1]; return s.kind + p[0].toFixed(5) + ',' + p[1].toFixed(5); };
   const cellOf = s => { const p = s.point || s.line[s.line.length >> 1]; return Math.floor(p[0] / CELL) + ',' + Math.floor(p[1] / CELL); };
-  function geojson() {
+  // Everything we know about. cleared: [{ kind, lat, lng }] an admin has said isn't a problem.
+  function list(cleared = []) {
+    const unique = new Map();   // the two rough areas usually overlap
+    for (const s of [...rough.me, ...rough.view]) if (!cells.has(cellOf(s))) unique.set(key(s), s);
+    const all = [...[...cells.values()].flat(), ...unique.values()];
+    return !cleared.length ? all : all.filter(s => !cleared.some(c => c.kind === s.kind && Geo.metres([c.lat, c.lng], s.point || Geo.snap([s.line], [c.lat, c.lng])) < 6));
+  }
+  function geojson(spots) {
     const features = [];
-    for (const list of [...cells.values(), rough.filter(s => !cells.has(cellOf(s)))]) for (const s of list) features.push({ type: 'Feature', properties: { kind: s.kind, sure: KINDS[s.kind].sure },
+    for (const s of spots) features.push({ type: 'Feature', properties: { kind: s.kind, sure: KINDS[s.kind].sure },
       geometry: s.point ? { type: 'Point', coordinates: Geo.ll(s.point) } : { type: 'LineString', coordinates: s.line.map(Geo.ll) } });
     return { type: 'FeatureCollection', features };
   }
-  return { KINDS, load, fromTiles, geojson, classify };
+  return { KINDS, load, fromTiles, list, key, geojson, classify };
 })();
