@@ -42,7 +42,7 @@ Everything is saved **only on the device** for now (browser localStorage). The s
 | Search as you type | Photon (photon.komoot.io) | |
 | Search on Enter | Nominatim (nominatim.openstreetmap.org) | Max 1 request per second; fine for testing, not for a big public launch |
 | Directions | Valhalla (valhalla1.openstreetmap.de) | Has a wheelchair profile and can avoid points |
-| Admin: access spots | Overpass (overpass-api.de) | Only used in admin mode, zoomed in |
+| Admin: access spots | Overpass (overpass-api.de) | Only in admin mode, zoomed in. Adds slopes, gates and "no footpath" records; without it, spots come from the map alone |
 | Backup directions | OSRM (routing.openstreetmap.de) | Walking and bike only |
 
 These public servers are run by volunteers and are meant for light use. Before a big public launch, move to a paid plan (e.g. Stadia Maps, MapTiler, or your own Valhalla server).

@@ -297,16 +297,24 @@
   // Places that may not be accessible (see spots.js): shown to admins only, who can tap one to block it.
   const spotsOn = () => isAdmin() && state.profile.spots;
   const drawSpots = () => setData('spots', spotsOn() ? Spots.geojson() : empty);
-  let spotTimer = null, spotFailed = 0, spotPop = null, spotAt = null;
+  let roughAt = null, spotTimer = null, spotFailed = 0, spotPop = null, spotAt = null;
   function loadSpots() {
     // A plain delay, not "wait until the map is still": when following you the map never stops.
     if (!spotsOn() || spotTimer || map.getZoom() < 15) return;
     spotTimer = setTimeout(async () => {
       spotTimer = null;
-      if (!spotsOn() || Date.now() - spotFailed < 60000) return;
+      if (!spotsOn()) return;
       const c = near(true), y = 0.008, x = 0.008;
+      // From the map first (again once you've moved on, or if it was still loading).
+      if (!roughAt || !roughAt.whole || metres(roughAt.c, c) > 150) {
+        roughAt = { c, whole: map.isSourceLoaded('openmaptiles') };
+        Spots.fromTiles(map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation' }), [c[0] - 0.006, c[1] - 0.006, c[0] + 0.006, c[1] + 0.006]);
+        drawSpots();
+        if (!roughAt.whole) map.once('idle', loadSpots);
+      }
+      if (Date.now() - spotFailed < 60000) return;
       try { if (await Spots.load([c[0] - y, c[1] - x, c[0] + y, c[1] + x])) drawSpots(); }
-      catch (e) { if (!spotFailed) toast("Couldn't load the access problem spots. Trying again soon."); spotFailed = Date.now(); }
+      catch (e) { spotFailed = Date.now(); }   // keep the ones from the map; try again in a minute
     }, 900);
   }
   map.on('moveend', loadSpots);

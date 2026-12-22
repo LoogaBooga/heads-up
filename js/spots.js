@@ -1,6 +1,9 @@
 // Admin only: places that may not be accessible (stairs only, no footpath, unpaved path...),
-// worked out from OpenStreetMap tags. Data comes from the public Overpass service, one
-// roughly 1 km square at a time, and is kept until the app is closed.
+// worked out from OpenStreetMap data, in two steps:
+// 1. Straight away from the map itself (stairs, unpaved paths, streets with no footpath drawn).
+// 2. Then from the public Overpass service, which also knows about "sidewalk=no", slopes, gates and
+//    wheelchair tags. One roughly 1 km square at a time, kept until the app is closed. If it's
+//    down or busy, step 1 stays.
 const Spots = (() => {
   const CELL = 0.01, PAD = 0.0003, NEAR_PATH = 18, STEP = 15, MIN_RUN = 45;   // degrees, degrees, metres, metres, metres
   const STREETS = ['residential', 'unclassified', 'tertiary', 'secondary', 'primary'];
@@ -104,11 +107,25 @@ const Spots = (() => {
       return true;
     } finally { busy = false; }
   }
+  // Step 1: roads and paths from the map tiles, turned into the same shape as step 2's data.
+  let rough = [];
+  const TILE_CLASS = { minor: 'residential', tertiary: 'tertiary', secondary: 'secondary', primary: 'primary' };
+  function fromTiles(features, box) {
+    const elements = [];
+    for (const f of features) {
+      const p = f.properties, highway = p.class === 'path' || p.class === 'pedestrian' ? (PATHS.includes(p.subclass) ? p.subclass : 'path') : TILE_CLASS[p.class];
+      if (!highway || p.subclass === 'corridor' || p.subclass === 'platform' || p.ramp || p.brunnel === 'tunnel' || !/LineString/.test(f.geometry.type)) continue;
+      for (const l of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates)
+        elements.push({ type: 'way', tags: { highway, surface: p.surface }, geometry: l.map(c => ({ lat: c[1], lon: c[0] })) });
+    }
+    rough = classify(elements, box);
+  }
+  const cellOf = s => { const p = s.point || s.line[s.line.length >> 1]; return Math.floor(p[0] / CELL) + ',' + Math.floor(p[1] / CELL); };
   function geojson() {
     const features = [];
-    for (const list of cells.values()) for (const s of list) features.push({ type: 'Feature', properties: { kind: s.kind, sure: KINDS[s.kind].sure },
+    for (const list of [...cells.values(), rough.filter(s => !cells.has(cellOf(s)))]) for (const s of list) features.push({ type: 'Feature', properties: { kind: s.kind, sure: KINDS[s.kind].sure },
       geometry: s.point ? { type: 'Point', coordinates: Geo.ll(s.point) } : { type: 'LineString', coordinates: s.line.map(Geo.ll) } });
     return { type: 'FeatureCollection', features };
   }
-  return { KINDS, load, geojson, classify };
+  return { KINDS, load, fromTiles, geojson, classify };
 })();
