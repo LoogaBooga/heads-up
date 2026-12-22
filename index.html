@@ -45,6 +45,12 @@
     <ul id="results" hidden></ul>
   </form>
 
+  <!-- Admin mode is on: always visible so you know -->
+  <button id="admin-pill" class="admin-pill" data-icon="shield" hidden>Admin mode</button>
+
+  <!-- Admin: placing a report somewhere on the map -->
+  <div id="pick-bar" hidden><span>Tap the map where the report goes</span><button id="pick-cancel">Cancel</button></div>
+
   <!-- Turn-by-turn card -->
   <div id="turn" hidden>
     <div id="turn-arrow" class="turn-arrow"></div>
@@ -67,7 +73,7 @@
     <button id="btn-report" class="fab report">Report</button>
   </div>
 
-  <div id="success" hidden role="status"><div class="check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b>Report posted</b></div>
+  <div id="success" hidden role="status"><div class="done-check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b>Report posted</b></div>
 
   <!-- Navigation bar -->
   <div id="navbar" hidden>
@@ -92,7 +98,16 @@
   <!-- Report -->
   <section id="sheet-report" class="sheet" hidden>
     <h2>What's here?</h2>
-    <p class="hint">Your report goes exactly where you're standing.</p>
+    <p class="hint" id="report-hint">Your report goes exactly where you're standing.</p>
+    <div id="report-admin" class="admin-box" hidden>
+      <div class="admin-head" data-icon="shield">Admin only</div>
+      <div class="choice two" id="where">
+        <button data-where="here" data-icon="locate">Where I'm standing</button>
+        <button data-where="pick" data-icon="map">Pick on the map</button>
+      </div>
+      <label class="check"><input type="checkbox" id="r-perm"> Permanent: never expires and can't be voted off</label>
+      <label class="check"><input type="checkbox" id="r-block"> Blocks routes: directions always go around it</label>
+    </div>
     <div id="type-grid" class="type-grid"></div>
     <div id="sub-step" class="step" hidden>
       <h3>What's blocking it?</h3>
@@ -120,6 +135,12 @@
 
   <!-- Profile -->
   <section id="sheet-profile" class="sheet" hidden>
+    <div class="admin-box">
+      <div class="admin-head" data-icon="shield">Admin</div>
+      <label class="check"><input type="checkbox" id="p-admin"> Admin mode</label>
+      <p class="hint small">Delete any report, place reports anywhere on the map, make reports permanent and block routes. Turn it off to use the app like everyone else.</p>
+    </div>
+
     <label for="p-name">Your name</label>
     <input id="p-name" type="text" maxlength="40" placeholder="Name">
 
@@ -167,7 +188,7 @@
 
 <nav id="tabs">
   <button id="tab-map" data-tab="map" data-icon="map" aria-current="page">Map</button>
-  <button id="tab-alerts" data-tab="alerts" data-icon="bell">Alerts <i id="alert-count"></i></button>
+  <button id="tab-alerts" data-tab="alerts" data-icon="bell">Alerts</button>
   <button id="tab-profile" data-tab="profile" data-icon="face">Profile</button>
 </nav>
 

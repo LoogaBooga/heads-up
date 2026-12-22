@@ -92,9 +92,10 @@ main { position: relative; }
 .banner-actions button { flex: 1; }
 
 /* Floating buttons */
-.fabs { position: absolute; right: 12px; bottom: 14px; z-index: 10; display: flex; gap: 10px; align-items: center; }
+.fabs { position: absolute; right: 12px; bottom: 16px; z-index: 10; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; transition: bottom .3s ease; }
+.fabs.up { bottom: 168px; }   /* above the navigation bar */
 .fab { border-radius: 999px; min-height: 54px; padding: 0 22px; box-shadow: var(--shadow); font-weight: 800; }
-.fab.round { width: 54px; padding: 0; font-size: 24px; background: var(--panel); color: var(--blue); display: grid; place-items: center; }
+.fab.round { width: 42px; min-height: 42px; padding: 0; font-size: 19px; background: var(--panel); color: var(--blue); display: grid; place-items: center; }
 .fab.round.off { background: var(--grad); color: #fff; }
 .fab.report { background: var(--grad); color: #fff; }
 
@@ -191,8 +192,7 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #tabs button { background: none; border-radius: 0; min-height: 62px; display: grid; place-items: center; gap: 0; font-size: 13px; color: var(--muted); padding: 6px 0; }
 #tabs button span { font-size: 24px; line-height: 1.1; }
 #tabs button[aria-current] { color: var(--blue); }
-#tabs i { font-style: normal; background: var(--coral); color: #fff; border-radius: 10px; padding: 0 6px; font-size: 11px; }
-#tabs i:empty { display: none; }
+#tabs button { transition: color .2s ease; }
 
 #toast { position: fixed; z-index: 40; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
   padding: 12px 18px; border-radius: 18px; max-width: calc(100% - 32px); font-weight: 700; text-align: center; box-shadow: var(--shadow); }
@@ -215,14 +215,46 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
   background: var(--panel); border-radius: 28px; padding: 22px 30px; box-shadow: var(--shadow); font-size: 18px; }
 #success.in { animation: pop-in .3s ease-out both; }
 #success.out { animation: fade-out .25s ease-in both; }
-.check { width: 64px; height: 64px; border-radius: 50%; background: #3ac27e; display: grid; place-items: center; }
-.check svg { width: 44px; height: 44px; fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
-#success.in .check svg { animation: draw .35s .12s ease-out forwards; }
+.done-check { width: 64px; height: 64px; border-radius: 50%; background: #3ac27e; display: grid; place-items: center; }
+.done-check svg { width: 44px; height: 44px; fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
+#success.in .done-check svg { animation: draw .35s .12s ease-out forwards; }
+
+/* ---------- Admin (deliberately a different colour from the rest of the app) ---------- */
+.admin-box { border: 2px dashed #d42a66; background: light-dark(#fff0f5, #3a1f2b); border-radius: 20px; padding: 10px 14px 12px; margin: 12px auto; }
+.admin-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: #d42a66; }
+.admin-head span { display: contents; }
+.admin-box label.check { margin-top: 4px; }
+.admin-box .choice { margin-top: 8px; }
+.admin-box .choice button { min-height: 64px; font-size: 14px; background: light-dark(#fff, #2a2234); }
+.admin-box .choice button span { font-size: 24px; }
+.admin-box .choice button[aria-pressed="true"] { border-color: #d42a66; background: light-dark(#ffe3ee, #4d2236); }
+.admin-pill { position: absolute; z-index: 11; top: calc(72px + var(--safe-t)); left: 16px; min-height: 30px; padding: 0 12px 0 8px; border-radius: 999px;
+  background: #d42a66; color: #fff; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 5px; box-shadow: var(--shadow); }
+.admin-pill span { font-size: 17px; display: flex; }
+.pop .admin-box { margin: 10px 0 0; padding: 8px 10px; }
+.pop .admin-box small { color: #8a2b4e; margin-top: 2px; }
+.pop .admin-box .row { flex-wrap: wrap; }
+.pop .admin-box .row button { background: #fff; color: #d42a66; flex: 1 1 40%; }
+.pop .admin-box .row button.armed { background: #d42a66; color: #fff; }
+.pin.perm .bubble { box-shadow: 0 0 0 3px #d42a66, 0 4px 12px rgba(40, 55, 110, .22); }
+.pick-pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #d42a66; border: 3px solid #fff; box-shadow: var(--shadow); margin-bottom: 8px; transition: opacity .2s; }
+.pick-pin.faded { opacity: .3; }
+#pick-bar { position: absolute; z-index: 16; left: 12px; right: 12px; bottom: 16px; max-width: 560px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: #d42a66; color: #fff; border-radius: 22px; padding: 8px 8px 8px 18px; font-weight: 800; box-shadow: var(--shadow); }
+#pick-bar button { background: rgba(255, 255, 255, .22); color: #fff; }
 
 /* ---------- Animations (150 to 400 ms; no flashing) ---------- */
 .fab, .row button, .banner-actions button, .type-grid button, .choice button { transition: transform .15s ease-out, background-color .2s; }
 .fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active { transform: scale(.94); }
-#sheet-report:not([hidden]) { animation: sheet-up .3s cubic-bezier(.2, .8, .3, 1); }
+.sheet:not([hidden]) { animation: sheet-up .3s cubic-bezier(.2, .8, .3, 1); }
+#results:not([hidden]) { animation: list-in .22s ease-out; transform-origin: top; }
+#toast:not([hidden]) { animation: toast-in .25s ease-out; }
+#pick-bar:not([hidden]), #navbar:not([hidden]) { animation: card-up .3s ease-out; }
+#turn:not([hidden]) { animation: banner-down .3s cubic-bezier(.2, .8, .3, 1); }
+#search:not([hidden]), #admin-pill:not([hidden]) { animation: fade-in .3s ease-out; }
+#photo-preview:not([hidden]) { animation: fade-in .3s ease-out; }
+.choice button { transition: transform .15s ease-out, background-color .2s, border-color .2s; }
+.type-grid button { transition: transform .15s ease-out, background-color .2s, border-color .2s; }
 .step:not([hidden]) { animation: slide-in .28s ease-out; }
 .pin-in.drop { animation: drop .4s cubic-bezier(.3, 1.4, .5, 1) both; }
 .pin-in.active { transform: scale(1.15); }
@@ -231,9 +263,21 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 .maplibregl-popup-content { animation: card-up .25s ease-out; }
 .maplibregl-popup-content.still { animation: none; }
 #banner:not([hidden]) { animation: banner-down .3s cubic-bezier(.2, .8, .3, 1); }
+/* Closing: plays before the element is hidden (see reveal() in app.js). */
+.sheet.closing { animation: sheet-down .25s ease-in forwards; pointer-events: none; }
+#results.closing { animation: list-out .2s ease-in forwards; pointer-events: none; }
+#banner.closing { animation: banner-up .25s ease-in forwards; }
+#toast.closing { animation: toast-out .22s ease-in forwards; }
+#pick-bar.closing { animation: fade-out .2s ease-in forwards; }
 .tick { display: inline-block; animation: tick .28s cubic-bezier(.3, 1.6, .5, 1); }
 
 @keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+@keyframes list-in { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
+@keyframes list-out { to { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
+@keyframes banner-up { to { transform: translateY(-140%); opacity: 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 12px); } }
 @keyframes slide-in { from { transform: translateX(28px); opacity: 0; } }
 @keyframes drop { 0% { transform: translateY(-48px); opacity: 0; } 55% { transform: translateY(0); opacity: 1; } 75% { transform: translateY(-8px); } 100% { transform: translateY(0); } }
 @keyframes shrink-out { to { transform: scale(.2); opacity: 0; } }
@@ -251,9 +295,10 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 /* Reduce motion: no bounces, slides, scaling or pulses; simple fades only. */
 @media (prefers-reduced-motion: reduce) {
   .fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active, .pin-in.active { transform: none; }
-  #sheet-report:not([hidden]), .step:not([hidden]), .pin-in.drop, .maplibregl-popup-content:not(.still), #banner:not([hidden]), .tick, #success.in { animation: fade-in .2s ease-out both; }
-  .pin-in.leaving { animation: fade-out .2s ease-in forwards; }
-  #success.in .check svg { animation: none; stroke-dashoffset: 0; }
+  .sheet:not([hidden]), #results:not([hidden]), #toast:not([hidden]), #pick-bar:not([hidden]), #navbar:not([hidden]), #turn:not([hidden]), .step:not([hidden]), .pin-in.drop, .maplibregl-popup-content:not(.still), #banner:not([hidden]), .tick, #success.in { animation: fade-in .2s ease-out both; }
+  .pin-in.leaving, .sheet.closing, #results.closing, #banner.closing, #toast.closing, #pick-bar.closing { animation: fade-out .17s ease-in forwards; }
+  .fabs { transition: none; }
+  #success.in .done-check svg { animation: none; stroke-dashoffset: 0; }
   .pin-in.near .bubble { animation: none; box-shadow: 0 0 0 4px rgba(31, 182, 255, .8); }  /* still marked, just not moving */
   .pin-in.active .bubble { box-shadow: 0 0 0 4px var(--blue); }
   .scene .path { animation: none; stroke-dashoffset: 0; }

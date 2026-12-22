@@ -41,6 +41,7 @@ const ICON = (() => {
     hundred: `<circle cx="12" cy="12" r="9" fill="#ffe7a8" ${O}/><text x="12" y="15.3" text-anchor="middle" font-family="Nunito,Arial,sans-serif" font-weight="900" font-size="8.4" fill="#a65f00">100</text>`,
     binoculars: `<circle cx="7" cy="15" r="4" fill="#a9c1ff" ${O}/><circle cx="17" cy="15" r="4" fill="#a9c1ff" ${O}/><path d="M5 11.5 7 5h3l1 6.5M19 11.5 17 5h-3l-1 6.5M11 13h2" fill="none" ${O}/>`,
     star: `<path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9Z" fill="#ffc93c" ${O}/>`,
+    shield: `<path d="M12 2.5 20 5.5v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6Z" fill="#ff8fb8" ${O}/><path d="m8.4 12 2.5 2.5 4.7-5" fill="none" stroke="#2b2f45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   };
   // Direction name -> [icon, rotation]
   const TURNS = { straight: ['turn', 0], 'slight-right': ['turn', 45], right: ['turn', 90], 'sharp-right': ['turn', 135], 'slight-left': ['turn', -45],

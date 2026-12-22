@@ -20,7 +20,7 @@
     return { alerts: sampleAlerts(), votes: {}, trips: [], profile: {} };
   }
   const state = load();
-  state.profile = Object.assign({ name: '', mode: 'walk', voice: true, reports: 0, view: '3d', warn: 200, checkedBefore: 0 }, state.profile);
+  state.profile = Object.assign({ name: '', mode: 'walk', voice: true, reports: 0, view: '3d', warn: 200, checkedBefore: 0, admin: true }, state.profile);
   if (!state.profile.id) state.profile.id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const userId = state.profile.id;
   // Version 2: only five report types. Convert older reports where the meaning is the same; drop the rest.
@@ -54,21 +54,32 @@
 
   // ---------- Small helpers ----------
   // Types with "Fixed" expire after STALE_DAYS without a "Still there"; "Not there" types stay until removed.
-  const isLive = a => TYPES[a.type].notThereOnly || (a.lastStillThere || a.created) + STALE_DAYS * 864e5 > Date.now();
+  // Admin: permanent reports never expire; reports that block routes matter to everyone.
+  const isAdmin = () => !!state.profile.admin;
+  const isLive = a => a.permanent || TYPES[a.type].notThereOnly || (a.lastStillThere || a.created) + STALE_DAYS * 864e5 > Date.now();
   const live = () => state.alerts.filter(isLive);
   const label = a => TYPES[a.type].label + (a.sub && TYPES[a.type].subtypes ? ' · ' + TYPES[a.type].subtypes[a.sub].label : '');
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const affects = (a, mode = state.profile.mode) => TYPES[a.type].modes.includes(mode);
+  const affects = (a, mode = state.profile.mode) => !!a.block || TYPES[a.type].modes.includes(mode);
+  const blocks = (a, mode = state.profile.mode) => !!a.block || (TYPES[a.type].barrier && affects(a, mode));
   const at = a => [a.lat, a.lng];
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   const fmtDur = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const fmtDist = m => m < 1000 ? (m < 100 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1) + ' km';
   const bubble = (type, extra = '') => `<div class="bubble ${extra}" style="--bg:${TYPES[type].bg}">${icon(TYPES[type].icon)}</div>`;
 
+  // Show or hide with an animation: hiding plays the element's .closing animation first.
+  function reveal(el, on) {
+    clearTimeout(el.closeTimer);
+    if (on) { el.classList.remove('closing'); el.hidden = false; return; }
+    if (el.hidden) return;
+    el.classList.add('closing');
+    el.closeTimer = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, reduced() ? 170 : 250);
+  }
   let toastTimer;
   function toast(msg) {
-    const t = $('toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3200);
+    const t = $('toast'); t.textContent = msg; reveal(t, true);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => reveal(t, false), 3200);
   }
   function say(text) {
     if (!state.profile.voice || !('speechSynthesis' in window)) return;
@@ -79,8 +90,13 @@
   const BLANK = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e9eef3' } }] };
   const map = new maplibregl.Map({
     container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty',
-    center: ll(DEFAULT_CENTRE), zoom: 3.2, attributionControl: { compact: true }, maxPitch: 70,   // starts up in the sky
+    center: ll(DEFAULT_CENTRE), zoom: 3.2, attributionControl: false, maxPitch: 70,   // starts up in the sky
   });
+  // Map credits (required by OpenStreetMap) sit bottom left, clear of the buttons.
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+  // Start folded into the small (i) button; tap it to read the credits.
+  const foldCredits = () => { const c = document.querySelector('.maplibregl-ctrl-attrib'); if (c) { c.classList.remove('maplibregl-compact-show'); c.removeAttribute('open'); } };
+  map.once('load', foldCredits); map.once('idle', foldCredits);
   let fellBack = false;
   // Loading screen: the footpath draws in (and loops while we wait), then we fly down
   // from the sky to your live arrow.
@@ -128,7 +144,7 @@
     Object.values(markers).forEach(m => m.remove()); markers = {};
     for (const a of live()) {
       const t = TYPES[a.type], el = document.createElement('div');
-      el.className = 'pin' + (affects(a) ? '' : ' faded') + (t.barrier && affects(a) && state.profile.mode === 'wheelchair' ? ' barrier' : '');
+      el.className = 'pin' + (affects(a) ? '' : ' faded') + (pinBarrier(a) ? ' barrier' : '') + (isAdmin() && a.permanent ? ' perm' : '');
       el.innerHTML = `<div class="pin-in${a.id === dropId ? ' drop' : ''}">${bubble(a.type)}</div>`;
       el.title = label(a);
       el.addEventListener('click', () => { if (!nav) { setFollow(false); map.easeTo({ center: ll(at(a)), duration: 400 }); } });
@@ -137,9 +153,9 @@
       pop.on('close', () => { el.firstChild.classList.remove('active'); if (openCard?.id === a.id) openCard = null; });
       markers[a.id] = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(ll(at(a))).setPopup(pop).addTo(map);
     }
-    drawZones(); countAlerts();
+    drawZones();
   }
-  function countAlerts() { const n = live().filter(a => affects(a)).length; $('alert-count').textContent = n || ''; }
+  const pinBarrier = a => !!a.block || (TYPES[a.type].barrier && affects(a) && state.profile.mode === 'wheelchair');
   // Pin fades and shrinks out, then goes.
   function removePin(id) {
     const m = markers[id]; if (!m) return;
@@ -147,7 +163,7 @@
     m.getPopup().remove();
     m.getElement().firstChild.classList.add('leaving');
     setTimeout(() => m.remove(), reduced() ? 200 : 320);
-    drawZones(); countAlerts();
+    drawZones();
   }
   function drawZones() {
     setData('zones', { type: 'FeatureCollection', features: live().filter(a => TYPES[a.type].radius)
@@ -158,8 +174,16 @@
   const choices = a => TYPES[a.type].notThereOnly ? ['notThere'] : ['stillThere', 'notThere'];
   const isClose = a => !!myPos && metres(myPos, at(a)) <= NOT_THERE_RANGE;
   const FAR_HINT = `Get within ${NOT_THERE_RANGE} m to mark it not there`;
-  function counts(a) {
-    return (TYPES[a.type].notThereOnly ? '' : `Still there ${a.stillThere} · `) + `Not there ${a.notThere}/${REMOVE_AFTER}`;
+  // Counts and who reported it are only shown to admins.
+  function adminBox(a) {
+    if (!isAdmin()) return '';
+    return `<div class="admin-box"><div class="admin-head">${icon('shield')} Admin</div>
+      <small>${TYPES[a.type].notThereOnly ? '' : `Still there ${a.stillThere} · `}Not there ${a.notThere}${a.permanent ? '' : '/' + REMOVE_AFTER} · by ${a.by === userId ? 'you' : esc(a.byName || 'someone')}</small>
+      <div class="row">
+        <button data-admin="perm" data-id="${esc(a.id)}">${a.permanent ? 'Undo permanent' : 'Make permanent'}</button>
+        <button data-admin="block" data-id="${esc(a.id)}">${a.block ? 'Unblock routes' : 'Block routes'}</button>
+        <button data-admin="delete" data-id="${esc(a.id)}" class="danger">Delete</button>
+      </div></div>`;
   }
   function responseButtons(a) {
     if (a.by === userId) return '<p class="mine">You reported this</p>';
@@ -173,9 +197,8 @@
     return `<div class="pop">${bubble(a.type)}<div><b>${esc(label(a))}</b>
       ${a.note ? `<p>${esc(a.note)}</p>` : ''}
       ${a.photo ? `<img class="photo" src="${esc(a.photo)}" alt="Photo of the ${esc(label(a).toLowerCase())}">` : ''}
-      <small>${a.by === userId ? 'You' : esc(a.byName || 'Someone')} · ${ago(a.created)}</small>
-      <small>${counts(a)}</small>
-      ${responseButtons(a)}</div></div>`;
+      <small>Reported ${ago(a.created)}</small>
+      ${responseButtons(a)}${adminBox(a)}</div></div>`;
   }
   function refreshCard(id) {
     const a = state.alerts.find(x => x.id === id), m = markers[id];
@@ -193,11 +216,11 @@
     a.responders[user] = kind; a[kind]++;
     if (kind === 'stillThere') a.lastStillThere = Date.now();
     if (user === userId) state.votes[id] = kind;
-    const gone = a.notThere >= REMOVE_AFTER;
+    const gone = !a.permanent && a.notThere >= REMOVE_AFTER;
     if (gone) { state.alerts = state.alerts.filter(x => x !== a); removePin(id); }
     else refreshCard(id);
     save(); renderAlerts(); renderProfile();
-    if (user === userId) toast(gone ? 'Thanks! Report removed' : kind === 'stillThere' ? 'Thanks! Report confirmed' : `Thanks! It goes once ${REMOVE_AFTER} people agree`);
+    if (user === userId) toast(gone ? 'Thanks! Report removed' : kind === 'stillThere' ? 'Thanks! Report confirmed' : 'Thanks for letting us know');
     return true;
   }
   // Pressed: a quick tick on the button, then it shows as used.
@@ -210,7 +233,40 @@
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-respond]');
     if (b && !b.disabled) tick(b, () => respond(b.dataset.id, b.dataset.respond));
+    const ad = e.target.closest('[data-admin]');
+    if (ad && isAdmin()) adminAction(ad.dataset.id, ad.dataset.admin, ad);
   });
+
+  // ---------- Admin ----------
+  function adminAction(id, what, btn) {
+    const a = state.alerts.find(x => x.id === id); if (!a) return;
+    if (what === 'delete') {
+      if (btn && !btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Tap to confirm'; return; }
+      state.alerts = state.alerts.filter(x => x !== a); removePin(id); toast('Report deleted');
+    } else if (what === 'perm') {
+      a.permanent = !a.permanent; a.lastStillThere = Date.now();
+      markers[id]?.getElement().classList.toggle('perm', a.permanent);
+      toast(a.permanent ? "Permanent: it won't expire or be voted off" : 'Back to normal: it can expire or be voted off');
+      refreshCard(id);
+    } else if (what === 'block') {
+      a.block = !a.block;
+      markers[id]?.getElement().classList.toggle('barrier', pinBarrier(a));
+      markers[id]?.getElement().classList.remove('faded');
+      toast(a.block ? 'Directions will always go around this' : 'Directions can go past this again');
+      refreshCard(id);
+    }
+    save(); renderAlerts();
+  }
+  function adminUi() {
+    $('admin-pill').hidden = !isAdmin() || !!nav;
+    $('report-admin').hidden = !isAdmin();
+    $('p-admin').checked = isAdmin();
+  }
+  $('p-admin').addEventListener('change', e => {
+    state.profile.admin = e.target.checked; save(); adminUi(); drawMap();
+    toast(e.target.checked ? 'Admin mode on' : 'Admin mode off. You see what everyone else sees.');
+  });
+  $('admin-pill').addEventListener('click', () => showTab('profile'));
 
   // ---------- You: the GPS arrow ----------
   const meEl = document.createElement('div');
@@ -363,9 +419,9 @@
     }
     refreshNearButtons();
     $('banner-sub').textContent = a.note || 'Reported ' + ago(a.created);
-    $('banner').classList.toggle('barrier', t.barrier && state.profile.mode === 'wheelchair');
-    $('banner').hidden = false;
-    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => ($('banner').hidden = true), 15000);
+    $('banner').classList.toggle('barrier', pinBarrier(a));
+    reveal($('banner'), true);
+    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => reveal($('banner'), false), 15000);
     try { navigator.vibrate?.([120, 80, 120]); } catch (e) {}
     say(inside ? `Heads up! You're in a ${label(a)}.` : `Heads up! ${label(a)}, ${fmtDist(d).replace(' m', ' metres').replace(' km', ' kilometres')} ahead.`);
   }
@@ -384,7 +440,7 @@
   for (const id of ['banner-yes', 'banner-no']) $(id).addEventListener('click', e => {
     const b = e.currentTarget, a = bannerAlert;
     if (!a || b.disabled) return;
-    tick(b, () => { respond(a.id, b.dataset.kind); setTimeout(() => ($('banner').hidden = true), 250); });
+    tick(b, () => { respond(a.id, b.dataset.kind); setTimeout(() => reveal($('banner'), false), 250); });
   });
 
   // ---------- Distance ----------
@@ -426,9 +482,10 @@
   let searchTimer, searchSeq = 0;
   const near = () => myPos || [map.getCenter().lat, map.getCenter().lng];
   function showResults(list, note) {
+    if (!list.length && !note) return reveal($('results'), false);   // keep the old rows while it slides away
     $('results').innerHTML = (note ? `<li class="note">${esc(note)}</li>` : '') + list.map((r, i) =>
       `<li><button type="button" data-r="${i}"><b>${esc(r.name)}</b><span>${esc(r.detail)}</span></button></li>`).join('');
-    $('results').hidden = !list.length && !note;
+    reveal($('results'), true);
     showResults.list = list;
   }
   async function search(q, pressed) {
@@ -483,7 +540,7 @@
   async function planTo(r, from) {
     dest = r;
     if (nav) endNav();
-    showTab('map'); $('sheet-route').hidden = false;
+    showTab('map'); reveal($('sheet-route'), true);
     $('route-title').textContent = r.name;
     $('route-sum').textContent = 'Finding the best way...';
     $('route-alerts').innerHTML = ''; $('route-go').disabled = $('route-sim').disabled = true;
@@ -491,7 +548,7 @@
     if (!from) { from = near(); toast('Starting from the map centre. Turn on location to start from you.'); }
     const mode = state.profile.mode;
     // Route around reported barriers that matter for how you travel.
-    const avoid = live().filter(a => TYPES[a.type].barrier && affects(a, mode) && metres(at(a), from) > 40 && metres(at(a), [r.lat, r.lng]) > 40).map(at);
+    const avoid = live().filter(a => blocks(a, mode) && metres(at(a), from) > 40 && metres(at(a), [r.lat, r.lng]) > 40).map(at);
     try { plan = await Geo.route(from, [r.lat, r.lng], mode, avoid); }
     catch (e) { plan = null; $('route-sum').textContent = "Couldn't reach the directions service. Check your connection and try again."; return; }
     if (dest !== r) return;
@@ -521,7 +578,7 @@
       if (n.dist <= 30 + (TYPES[a.type].radius || 0)) p.onRoute.set(a.id, n.along);
     }
   }
-  function cancelRoute() { plan = null; dest = null; drawRoute(); $('sheet-route').hidden = true; }
+  function cancelRoute() { plan = null; dest = null; drawRoute(); reveal($('sheet-route'), false); }
   $('route-cancel').addEventListener('click', cancelRoute);
   $('route-go').addEventListener('click', () => startNav(false));
   $('route-sim').addEventListener('click', () => startNav(true));
@@ -533,8 +590,9 @@
     startCompass();
     if (!simulated) watchGps();
     nav = { plan, seg: 0, along: 0, off: 0, lastReroute: 0, spoke: new Set(), simulated };
-    $('sheet-route').hidden = true; $('search').hidden = true;
+    reveal($('sheet-route'), false); $('search').hidden = true;
     $('turn').hidden = false; $('navbar').hidden = false;
+    document.querySelector('.fabs').classList.add('up'); adminUi();
     if (simulated) { stopSim(); lastFix = null; onPosition(plan.line[0][0], plan.line[0][1], 5); }
     warned.clear(); lastDist.clear(); setFollow(true);
     const s0 = plan.steps[0];
@@ -566,7 +624,7 @@
     nav.lastReroute = Date.now(); nav.off = 0;
     toast('Finding a new way...'); say('Re-routing');
     const mode = state.profile.mode;
-    const avoid = live().filter(a => TYPES[a.type].barrier && affects(a, mode) && metres(at(a), p) > 40 && metres(at(a), [dest.lat, dest.lng]) > 40).map(at);
+    const avoid = live().filter(a => blocks(a, mode) && metres(at(a), p) > 40 && metres(at(a), [dest.lat, dest.lng]) > 40).map(at);
     try {
       const np = await Geo.route(p, [dest.lat, dest.lng], mode, avoid);
       if (!nav) return;
@@ -584,6 +642,7 @@
     nav = null; plan = null;
     stopSim();
     $('turn').hidden = true; $('navbar').hidden = true; $('search').hidden = false;
+    document.querySelector('.fabs').classList.remove('up'); adminUi();
     $('q').value = ''; $('q-ph').hidden = false;
     drawRoute();
     setFollow(false);
@@ -592,12 +651,14 @@
   $('nav-end').addEventListener('click', endNav);
 
   // ---------- Reporting ----------
-  let reporting = false, chosen = null, chosenSub = null, photo = null;
+  // draft: something was chosen and the sheet was closed without Cancel; it comes back as it was.
+  // where: 'here' (your GPS position) or 'pick' (admin: a spot tapped on the map, pickAt).
+  let reporting = false, draft = false, picking = false, chosen = null, chosenSub = null, photo = null, where = 'here', pickAt = null, pickMarker = null;
   $('type-grid').innerHTML = Object.entries(TYPES).map(([k, t]) => `<button data-type="${k}" id="type-${k}">${bubble(k)}<span>${t.label}</span></button>`).join('');
-  function canSend() { $('report-send').disabled = !chosen || (!!TYPES[chosen].subtypes && !chosenSub); }
+  function canSend() { $('report-send').disabled = !chosen || (!!TYPES[chosen].subtypes && !chosenSub) || !(where === 'pick' ? pickAt : myPos); }
   $('type-grid').addEventListener('click', e => {
     const b = e.target.closest('[data-type]'); if (!b) return;
-    chosen = b.dataset.type; chosenSub = null;
+    chosen = b.dataset.type; chosenSub = null; draft = true;
     document.querySelectorAll('#type-grid button').forEach(x => x.classList.toggle('on', x === b));
     // Second step (Footpath blocked): Hazard, Cars or Roadworks.
     const subs = TYPES[chosen].subtypes;
@@ -629,32 +690,78 @@
     img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that photo"); };
     img.src = url;
   });
+  function resetReport() {
+    draft = false; chosen = null; chosenSub = null; photo = null; pickAt = null; where = 'here';
+    pickMarker?.remove(); pickMarker = null;
+    $('report-note').value = ''; $('report-photo').value = ''; $('photo-preview').hidden = true;
+    $('sub-step').hidden = true; $('photo-step').hidden = true; $('r-perm').checked = $('r-block').checked = false;
+    document.querySelectorAll('#type-grid button').forEach(x => x.classList.remove('on'));
+  }
   function startReport() {
     if (tab !== 'map') showTab('map');
-    // Reports always go exactly where you're standing, so we need your location.
-    if (!myPos) { watchGps(); return toast('Turn on location to report. Reports go exactly where you are.'); }
-    reporting = true; chosen = null; chosenSub = null; photo = null;
-    $('report-note').value = ''; $('report-photo').value = ''; $('photo-preview').hidden = true;
-    $('sub-step').hidden = true; $('photo-step').hidden = true; canSend();
-    document.querySelectorAll('#type-grid button').forEach(x => x.classList.remove('on'));
-    $('sheet-report').hidden = false;
+    // Reports go exactly where you're standing, so we need your location (admins can pick a spot instead).
+    if (!myPos && !isAdmin()) { watchGps(); return toast('Turn on location to report. Reports go exactly where you are.'); }
+    if (!draft) resetReport();
+    if (!isAdmin() || !myPos && !pickAt) where = isAdmin() ? 'pick' : 'here';
+    reporting = true; setWhere(where);
+    reveal($('sheet-report'), true);
   }
-  function endReport() { reporting = false; $('sheet-report').hidden = true; }
-  $('btn-report').addEventListener('click', () => (reporting ? endReport() : startReport()));
-  $('report-cancel').addEventListener('click', endReport);
+  // keep: closed by tapping away, so it stays as a draft. Otherwise (Cancel, posted) it's cleared.
+  function endReport(keep) {
+    if (!reporting) return;
+    reporting = false; stopPick();
+    reveal($('sheet-report'), false);
+    if (!keep) resetReport(); else if (draft) toast('Kept as a draft. Tap Report to finish it.');
+  }
+  function setWhere(w) {
+    where = w;
+    document.querySelectorAll('#where button').forEach(b => b.setAttribute('aria-pressed', b.dataset.where === w));
+    pickMarker?.getElement().classList.toggle('faded', w !== 'pick');
+    $('report-hint').textContent = w === 'here' ? "Your report goes exactly where you're standing."
+      : pickAt ? 'It goes where you tapped on the map (the pink pin).' : 'Tap "Pick on the map", then tap where it goes.';
+    canSend();
+  }
+  // Admin: hide the sheet, tap the map, and the sheet comes back.
+  function startPick() {
+    picking = true; reveal($('sheet-report'), false); reveal($('pick-bar'), true);
+  }
+  function stopPick() { if (picking) { picking = false; reveal($('pick-bar'), false); } }
+  function placePick(p) {
+    pickAt = p; stopPick();
+    if (!pickMarker) { const el = document.createElement('div'); el.className = 'pick-pin'; pickMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
+    pickMarker.setLngLat(ll(p)).addTo(map);
+    setWhere('pick'); reveal($('sheet-report'), true);
+  }
+  $('where').addEventListener('click', e => {
+    const b = e.target.closest('[data-where]'); if (!b) return;
+    if (b.dataset.where === 'pick') startPick(); else if (myPos) setWhere('here'); else toast('Turn on location to use where you are');
+  });
+  $('pick-cancel').addEventListener('click', () => { stopPick(); setWhere(pickAt ? 'pick' : myPos ? 'here' : 'pick'); reveal($('sheet-report'), true); });
+  $('btn-report').addEventListener('click', () => (reporting ? endReport(true) : startReport()));
+  $('report-cancel').addEventListener('click', () => endReport(false));
+
+  // Tapping the map closes whatever is open: a report (kept as a draft), Alerts or Profile.
+  map.on('click', e => {
+    if (e.originalEvent?.target?.closest?.('.maplibregl-popup, .maplibregl-marker')) return;
+    if (picking) return placePick([e.lngLat.lat, e.lngLat.lng]);
+    if (reporting) endReport(true);
+    if (tab !== 'map') showTab('map');
+  });
   $('report-send').addEventListener('click', () => {
-    if ($('report-send').disabled || !myPos) return;
-    const p = myPos, now = Date.now();
+    const p = where === 'pick' ? pickAt : myPos;
+    if ($('report-send').disabled || !p) return;
+    const now = Date.now();
     const a = {
       id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 6), type: chosen, sub: chosenSub,
       note: $('report-note').value.trim().slice(0, 280), lat: p[0], lng: p[1], created: now, lastStillThere: now,
       by: userId, byName: state.profile.name || 'Someone', stillThere: 0, notThere: 0, responders: {}, source: 'user',
     };
     if (photo && TYPES[chosen].photo) a.photo = photo;
+    if (isAdmin()) { if ($('r-perm').checked) a.permanent = true; if ($('r-block').checked) a.block = true; }
     state.alerts.push(a); state.profile.reports++;
     warned.set(a.id, now);
     try { save(); } catch (e) {}
-    endReport(); drawMap(a.id); renderProfile();
+    endReport(false); drawMap(a.id); renderProfile();
     showSuccess();
     toast('Report posted. Thanks for looking out for everyone!');
   });
@@ -669,12 +776,13 @@
   // ---------- Tabs ----------
   let tab = 'map';
   function showTab(name) {
-    if (reporting) endReport();
+    if (reporting) endReport(true);
+    stopPick();
     tab = name;
     document.querySelectorAll('#tabs button').forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === name));
-    $('sheet-alerts').hidden = name !== 'alerts';
-    $('sheet-profile').hidden = name !== 'profile';
-    if (name !== 'map') $('sheet-route').hidden = true; else if (plan && !nav) $('sheet-route').hidden = false;
+    reveal($('sheet-alerts'), name === 'alerts');
+    reveal($('sheet-profile'), name === 'profile');
+    if (name !== 'map') reveal($('sheet-route'), false); else if (plan && !nav) reveal($('sheet-route'), true);
     if (name === 'alerts') renderAlerts();
     if (name === 'profile') renderProfile();
   }
@@ -748,9 +856,9 @@
   state.alerts = state.alerts.filter(isLive); save();
   document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', `<span>${icon(el.dataset.icon)}</span>`));
   $('q-go').innerHTML = icon('search'); $('btn-locate').innerHTML = icon('locate');
-  setMode(state.profile.mode); setView(state.profile.view); renderProfile();
+  setMode(state.profile.mode); setView(state.profile.view); renderProfile(); adminUi();
   watchGps();
 
   // Hooks for automated tests.
-  window.HeadsUp = { onPosition, state, planTo, respond, get nav() { return nav; }, get myPos() { return myPos; }, me, map };
+  window.HeadsUp = { onPosition, state, planTo, respond, adminAction, get nav() { return nav; }, get myPos() { return myPos; }, me, map };
 }
