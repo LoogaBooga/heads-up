@@ -1,4 +1,5 @@
-// Report types and sample data. These five are the only types users can report.
+// Report types and sample data. The first five are the only types users can report;
+// 'custom' is for admins, who write their own title and pick the icon.
 
 // icon: picture in the alert bubble (see icons.js).  bg: soft bubble colour.
 // modes: which travellers get warned about it.
@@ -16,7 +17,10 @@ const TYPES = {
                subtypes: { hazard: { label: 'Hazard', icon: 'hazard' }, cars: { label: 'Cars', icon: 'cars' }, roadworks: { label: 'Roadworks', icon: 'roadworks' } } },
   surface:   { label: 'Steep or uneven surface', icon: 'surface',   bg: '#fff0cc', modes: ALL, barrier: false, notThereOnly: true },
   escalator: { label: 'Escalator out of order',  icon: 'escalator', bg: '#ffe1e1', modes: ALL, barrier: false },
+  custom:    { label: 'Custom',                  icon: 'pencil',    bg: '#e3efff', modes: ALL, barrier: false, admin: true },
 };
+// Pictures an admin can choose for a custom report: our own icons (names from icons.js) or any emoji.
+const CUSTOM_ICONS = ['noFootpath', 'stepsOnly', 'hazard', 'surface', 'roadworks', 'wheelchair', '🚸', '🚷', '🌳', '💡', '🐕', '💧'];
 const REMOVE_AFTER = 3;   // different users pressing "Not there" removes a report
 const NOT_THERE_RANGE = 50; // metres: you must be this close to a report to say it's not there
 const STALE_DAYS = 7;     // no "Still there" for this long: the report expires
@@ -48,10 +52,3 @@ function sampleAlerts() {
     mk('escalator', null,        -34.0294, 150.7722, 'Up escalator stopped, lift is working.', 0.3),
   ];
 }
-
-// A short loop through the sample alerts, used by "Simulate a trip".
-const SIM_ROUTE = [
-  [-34.0262, 150.7700], [-34.0272, 150.7690], [-34.0285, 150.7700], [-34.0300, 150.7690],
-  [-34.0310, 150.7680], [-34.0325, 150.7700], [-34.0335, 150.7722], [-34.0315, 150.7740],
-  [-34.0300, 150.7748], [-34.0290, 150.7730], [-34.0280, 150.7718], [-34.0268, 150.7725],
-];

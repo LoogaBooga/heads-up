@@ -61,6 +61,7 @@
   <div id="banner" hidden role="alert">
     <div id="banner-bubble" class="bubble big"></div>
     <div class="banner-text"><b id="banner-title"></b><span id="banner-sub"></span></div>
+    <button id="banner-x" aria-label="Close">×</button>
     <div class="banner-actions">
       <button id="banner-yes">Still there</button>
       <button id="banner-no">Not there</button>
@@ -69,6 +70,10 @@
   </div>
 
   <div class="fabs">
+    <button id="btn-compass" class="fab round" aria-pressed="false" hidden>
+      <svg id="needle" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 31 24H17Z" fill="#ff4d5e"/><path d="M24 43 17 24h14Z" fill="#9aa6c8"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg><i aria-hidden="true">N</i>
+    </button>
+    <button id="btn-view" class="fab round word">3D</button>
     <button id="btn-locate" class="fab round" aria-label="Follow my location"></button>
     <button id="btn-report" class="fab report">Report</button>
   </div>
@@ -90,7 +95,6 @@
     <ul id="route-alerts" class="list"></ul>
     <div class="row">
       <button id="route-cancel" class="ghost">Cancel</button>
-      <button id="route-sim" class="ghost">Simulate</button>
       <button id="route-go" class="primary">Go</button>
     </div>
   </section>
@@ -107,11 +111,25 @@
       </div>
       <label class="check"><input type="checkbox" id="r-perm"> Permanent: never expires and can't be voted off</label>
       <label class="check"><input type="checkbox" id="r-block"> Blocks routes: directions always go around it</label>
+      <label class="check"><input type="checkbox" id="r-hide"> Hide from the map: only pops up when someone is near</label>
     </div>
     <div id="type-grid" class="type-grid"></div>
     <div id="sub-step" class="step" hidden>
       <h3>What's blocking it?</h3>
       <div id="sub-grid" class="type-grid three"></div>
+    </div>
+    <div id="custom-step" class="step" hidden>
+      <h3>Your own report</h3>
+      <label for="c-title">Title</label>
+      <input id="c-title" type="text" maxlength="60" placeholder="e.g. No footpath">
+      <label>Picture</label>
+      <div id="c-icons" class="pics"></div>
+      <label for="c-emoji">Or type any emoji</label>
+      <input id="c-emoji" type="text" placeholder="🙂">
+      <label for="c-range">Pop up when someone is within</label>
+      <select id="c-range"><option value="25">25 m</option><option value="50">50 m</option><option value="100">100 m</option><option value="200">200 m</option></select>
+      <label>Who is it for?</label>
+      <div id="c-modes" class="checks"></div>
     </div>
     <label for="report-note">Details (optional)</label>
     <textarea id="report-note" rows="2" placeholder="e.g. Lift to the car park, use the ramp at the other entrance"></textarea>
@@ -138,7 +156,11 @@
     <div class="admin-box">
       <div class="admin-head" data-icon="shield">Admin</div>
       <label class="check"><input type="checkbox" id="p-admin"> Admin mode</label>
-      <p class="hint small">Delete any report, place reports anywhere on the map, make reports permanent and block routes. Turn it off to use the app like everyone else.</p>
+      <p class="hint small">Delete any report, place reports anywhere on the map, make reports permanent, block routes and write your own reports. Turn it off to use the app like everyone else.</p>
+      <div id="spots-row">
+        <label class="check"><input type="checkbox" id="p-spots"> Show spots that may not be accessible</label>
+        <p class="hint small"><i class="key sure"></i> Stairs only, no footpath, unpaved, steep or gated. <i class="key maybe"></i> Maybe no footpath: check first. Zoom in to see them, tap one to block it.</p>
+      </div>
     </div>
 
     <label for="p-name">Your name</label>
@@ -152,9 +174,17 @@
     </div>
 
     <h3>Map view</h3>
-    <div class="choice two" id="views">
+    <div class="choice" id="views">
       <button id="view-3d" data-view="3d" data-icon="city">3D tilted</button>
       <button id="view-2d" data-view="2d" data-icon="map">Flat 2D</button>
+      <button id="view-pov" data-view="pov" data-icon="eyes">Street level</button>
+    </div>
+
+    <h3>Map colours</h3>
+    <div class="choice slim" id="themes">
+      <button data-theme-set="dark">Dark</button>
+      <button data-theme-set="light">Light</button>
+      <button data-theme-set="auto">Match phone</button>
     </div>
 
     <h3>Alerts</h3>
@@ -177,10 +207,7 @@
     </div>
     <h3>Badges</h3>
     <ul id="badges" class="badges"></ul>
-    <h3>Testing</h3>
-    <p class="hint">No GPS on this device? Pretend to walk past the sample reports, or search a place and tap Simulate.</p>
     <div class="row">
-      <button id="btn-sim" class="ghost">Simulate a walk</button>
       <button id="btn-reset" class="ghost danger">Reset all data</button>
     </div>
   </section>
@@ -198,6 +225,8 @@
 <script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/geo.js"></script>
+<script src="js/mapstyle.js"></script>
+<script src="js/spots.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

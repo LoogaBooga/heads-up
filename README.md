@@ -8,8 +8,11 @@ Walking, bike and wheelchair GPS with community alerts.
 
 - **Opening**: an animated loading screen (the footpath draws in under the walker and loops while the map loads), then the map flies down from the sky to your live location arrow.
 - **Real GPS navigation**: type where you want to go (the search box cycles "Where to?" in 14 languages; tap it to see recent places), get a walking, bike or **wheelchair** route with turn-by-turn directions, spoken instructions, arrival time, re-routing and arrival detection. Routes avoid reported lifts out of order and blocked footpaths.
-- **GPS arrow** like a car sat-nav, in **3D tilted** or **flat 2D** view (Profile). The locate button uses the classic navigation arrow.
-- **Five report types**, each with a matching cartoon icon (no emoji, so they look the same on every phone):
+- **GPS arrow** like a car sat-nav, in **3D tilted**, **flat 2D** or **street level** view (the button on the map, or Profile). Street level is the point-of-view one: the camera sits just behind you and looks up the street.
+- **Compass**: starts by itself when the app opens. iPhones only allow it after a tap, so there the first tap anywhere turns it on. A compass button shows while the map is turned; tap it to lock the map to north, tap again to unlock.
+- **Looking around**: touching the map pauses following and dragging lets go of it; the locate button brings you back.
+- **Map colours**: our own clean style with bold streets and solid green footpaths, in dark (default), light, or matching the phone.
+- **Five report types**, each with a matching cartoon icon:
   1. **Hazard**: optional note and optional photo.
   2. **Lift out of order**
   3. **Footpath blocked**: a second step asks Hazard, Cars or Roadworks, saved as the sub-type and shown on the report.
@@ -22,7 +25,12 @@ Walking, bike and wheelchair GPS with community alerts.
 - **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
 - **Profile**: travel mode, map view, warning distance, voice on/off, km travelled, routes finished, reports posted and checked, badges.
 - **Animations**: short CSS animations throughout; with the phone's "reduce motion" setting on they become simple fades.
-- **Simulate**: Profile, "Simulate a walk", or search a place and tap Simulate (for testing without GPS).
+- **Admin mode** (Profile):
+  - Delete reports, place them anywhere, make them permanent, block routes, hide them from the map.
+  - **Custom reports**: your own title, description and picture (one of our icons or any emoji), who it's for, and how close someone must be. Hidden ones aren't on the map or in lists for users; they only pop up when someone is near.
+  - **Spots that may not be accessible**: stairs only, no footpath, unpaved, steep or gated (red), and maybe no footpath (dashed amber: nothing is recorded, so check first). Tap one to block that stretch for wheelchairs or everyone, or write a custom report there.
+
+**Admin mode is not secure yet.** There are no accounts, so anyone can switch it on, and blocks and custom reports only work on the phone that made them. Both need the shared backend (Roadmap 1).
 
 Everything is saved **only on the device** for now (browser localStorage). The sample reports are made-up examples around Gregory Hills NSW.
 
@@ -34,6 +42,7 @@ Everything is saved **only on the device** for now (browser localStorage). The s
 | Search as you type | Photon (photon.komoot.io) | |
 | Search on Enter | Nominatim (nominatim.openstreetmap.org) | Max 1 request per second; fine for testing, not for a big public launch |
 | Directions | Valhalla (valhalla1.openstreetmap.de) | Has a wheelchair profile and can avoid points |
+| Admin: access spots | Overpass (overpass-api.de) | Only used in admin mode, zoomed in |
 | Backup directions | OSRM (routing.openstreetmap.de) | Walking and bike only |
 
 These public servers are run by volunteers and are meant for light use. Before a big public launch, move to a paid plan (e.g. Stadia Maps, MapTiler, or your own Valhalla server).
@@ -60,6 +69,8 @@ GPS only works over `https://` (or localhost). The easiest way to try it on your
 | `js/icons.js` | The cartoon icon set used everywhere |
 | `icons/` | App icons for the home screen |
 | `js/geo.js` | Distance maths, address search, directions |
+| `js/mapstyle.js` | The map's dark and light styles |
+| `js/spots.js` | Admin: finds spots that may not be accessible |
 | `js/app.js` | Map, GPS arrow, navigation, alerts, reporting, profile |
 | `vendor/maplibre/` | MapLibre map library (BSD licence) |
 

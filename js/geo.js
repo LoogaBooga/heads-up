@@ -16,6 +16,9 @@ const Geo = (() => {
   }
   const angleDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
+  // The point m metres from p in direction deg.
+  const ahead = (p, deg, m) => [p[0] + (m * Math.cos(deg * rad)) / 111195, p[1] + (m * Math.sin(deg * rad)) / (111195 * Math.cos(p[0] * rad))];
+
   // Circle polygon (for zones), as GeoJSON [lng, lat] ring.
   function circle(c, r, n = 48) {
     const out = [];
@@ -62,6 +65,19 @@ const Geo = (() => {
       const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
       const d = Math.hypot(ax + t * dx, ay + t * dy);
       if (d < best.dist) best = { i, dist: d, along: plan.cum[i] + t * Math.sqrt(len2) };
+    }
+    return best;
+  }
+
+  // Closest point to p on any of these lines.
+  function snap(lines, p) {
+    let best = p, bd = Infinity;
+    const kx = Math.cos(p[0] * rad);
+    for (const L of lines) for (let i = 0; i < L.length - 1; i++) {
+      const a = L[i], dy = L[i + 1][0] - a[0], dx = (L[i + 1][1] - a[1]) * kx, len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dy + (p[1] - a[1]) * kx * dx) / len2)) : 0;
+      const q = [a[0] + t * (L[i + 1][0] - a[0]), a[1] + t * (L[i + 1][1] - a[1])], d = metres(p, q);
+      if (d < bd) { bd = d; best = q; }
     }
     return best;
   }
@@ -157,5 +173,5 @@ const Geo = (() => {
     return prepare(Object.assign(await osrm(from, to, mode), { avoided: 0 }));
   }
 
-  return { ll, metres, bearing, angleDiff, circle, decode, nearest, photon, nominatim, route };
+  return { ll, metres, bearing, angleDiff, ahead, circle, decode, nearest, snap, photon, nominatim, route };
 })();
