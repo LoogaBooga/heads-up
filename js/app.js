@@ -596,7 +596,8 @@
 
   // ---------- Access alerts ----------
   // Stairs, no footpath, unpaved and so on, as you come up to them: that stretch pulses softly on the
-  // map and a small note stays up until you're past it. Nothing to vote on.
+  // map and a small note stays up until you're past it. Nothing to vote on. Everyone gets these, navigating
+  // or not, and also for things beside the route: people may step off it, or want to know.
   const PULSE = 900;   // ms each way; slow on purpose, so it glows rather than flashes
   let nearSpots = [], spotSaid = new Map(), bright = false;
   function checkSpots(p) {
@@ -607,35 +608,28 @@
       if (Math.abs(first[0] - p[0]) > 0.02 || Math.abs(first[1] - p[1]) > 0.02) continue;
       const q = s.point || Geo.snap([s.line], p), d = metres(p, q);
       if (d > range + 15) continue;
-      if (nav && !onMyWay(s)) continue;
-      const turn = heading == null || d < 3 ? 0 : angleDiff(heading, bearing(p, q)), was = nearSpots.some(n => n.key === Spots.key(s));
+      const to = bearing(p, q), turn = heading == null || d < 3 ? 0 : angleDiff(heading, to), was = nearSpots.some(n => n.key === Spots.key(s));
+      const where = turn <= 40 ? 'ahead' : (to - heading + 360) % 360 < 180 ? 'to your right' : 'to your left';
       const on = d <= 9;
-      if (on || turn <= (was ? 100 : 40) && d <= range + (was ? 10 : 0)) next.push({ s, d, on, key: Spots.key(s) });
+      if (on || turn <= 100 && d <= range + (was ? 10 : 0)) next.push({ s, d, on, where, key: Spots.key(s) });
     }
     next.sort((a, b) => a.d - b.d);
     const changed = next.map(n => n.key).sort().join() !== nearSpots.map(n => n.key).sort().join();
     nearSpots = next;
     if (changed) drawGlow();
     if (!next.length) return reveal($('spot-note'), false);
-    const { s, d, on } = next[0], k = Spots.KINDS[s.kind], el = $('spot-note');
+    const { s, d, on, where } = next[0], k = Spots.KINDS[s.kind], el = $('spot-note');
     $('spot-pic').innerHTML = icon(k.icon); $('spot-pic').style.setProperty('--bg', k.sure ? '#ffe1e1' : '#fff0cc');
-    $('spot-title').textContent = on ? k.title : `${k.title} · ${fmtDist(Math.max(5, d))} ahead`;
-    $('spot-why').textContent = k.why;
+    $('spot-title').textContent = on ? k.title : `${k.title} · ${fmtDist(Math.max(5, d))} ${where}`;
+    $('spot-why').textContent = k.why + (s.kind === 'steps' && routeUses(s) === false ? " Your route doesn't use them." : '');
     el.classList.toggle('maybe', !k.sure);
     if (el.hidden || el.classList.contains('closing')) reveal(el, true);
     // Say it once per stretch of the same thing, not at every corner.
     if (Date.now() - (spotSaid.get(s.kind) || 0) > 90000) { try { navigator.vibrate?.(80); } catch (e) {} say(`${k.title}. ${k.why}`); }
     spotSaid.set(s.kind, Date.now());
   }
-  // Following a route: only what the route goes along, not streets it just crosses.
-  function onMyWay(s) {
-    const pts = s.line || [s.point];
-    // We know exactly which stairs the route uses, so ignore ones that are just beside it.
-    if (s.kind === 'steps' && nav.plan.checked && !nav.plan.stairs.some(q => metres(q, Geo.snap([s.line], q)) < 6)) return false;
-    let hits = 0;
-    for (const q of pts) { const n = Geo.nearest(nav.plan, q); if (n.dist <= 12 && n.along >= nav.along - 15 && n.along < nav.along + 120) hits++; }
-    return hits >= Math.min(s.kind === 'steps' ? 2 : 3, pts.length);
-  }
+  // While navigating: does the route really go up or down these stairs? (null = we couldn't check)
+  const routeUses = s => !nav?.plan.checked ? null : nav.plan.stairs.some(q => metres(q, Geo.snap([s.line], q)) < 6);
   const drawGlow = () => setData('glow', Spots.geojson(nearSpots.map(n => n.s)));
   setInterval(() => {
     if (!nearSpots.length || document.hidden || !map.getLayer('glow-line')) return;

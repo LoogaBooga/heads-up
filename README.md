@@ -25,7 +25,7 @@ Walking, bike and wheelchair GPS with community alerts.
 - **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
 - **Profile**: travel mode, map view, km travelled, routes finished, reports posted and checked, badges.
 - **Animations**: short CSS animations throughout; with the phone's "reduce motion" setting on they become simple fades.
-- **Access alerts** (automatic, nothing to vote on): stairs, no footpath, unpaved, steep, narrow gate (red) and maybe no footpath (amber: none is recorded). As you come up to one, that stretch pulses softly on the map and a small note stays up until you're past it.
+- **Access alerts** (automatic, nothing to vote on): stairs, no footpath, unpaved, steep, narrow gate (red) and maybe no footpath (amber: none is recorded). Everyone gets them, navigating or not, on the route or beside it. As you come up to one, that stretch pulses softly on the map and a small note stays up until you're past it.
 - **Mute button** on the directions card. The app only speaks while navigating.
 - **Footpaths first**: routes use footpaths and paths, and the road only where there's no other way. Each route shows how much of it is on footpaths.
 - **Who goes where**: walking routes can use stairs. Wheelchair and bike routes never do: every route is checked for stairs, sent around them, and not offered at all if there's no step-free way.
