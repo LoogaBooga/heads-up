@@ -630,6 +630,8 @@
   // Following a route: only what the route goes along, not streets it just crosses.
   function onMyWay(s) {
     const pts = s.line || [s.point];
+    // We know exactly which stairs the route uses, so ignore ones that are just beside it.
+    if (s.kind === 'steps' && nav.plan.checked && !nav.plan.stairs.some(q => metres(q, Geo.snap([s.line], q)) < 6)) return false;
     let hits = 0;
     for (const q of pts) { const n = Geo.nearest(nav.plan, q); if (n.dist <= 12 && n.along >= nav.along - 15 && n.along < nav.along + 120) hits++; }
     return hits >= Math.min(s.kind === 'steps' ? 2 : 3, pts.length);
