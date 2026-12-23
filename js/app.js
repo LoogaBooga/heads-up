@@ -20,7 +20,7 @@
     return { alerts: sampleAlerts(), votes: {}, trips: [], profile: {} };
   }
   const state = load();
-  state.profile = Object.assign({ name: '', mode: 'walk', voice: true, reports: 0, view: '3d', theme: 'dark', north: false, spots: true, warn: 200, checkedBefore: 0, admin: true }, state.profile);
+  state.profile = Object.assign({ mode: 'walk', voice: true, reports: 0, view: '3d', theme: 'dark', north: false, spots: true, checkedBefore: 0, admin: true }, state.profile);
   if (!state.profile.id) state.profile.id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const userId = state.profile.id;
   // Version 2: only five report types. Convert older reports where the meaning is the same; drop the rest.
@@ -79,13 +79,15 @@
     el.classList.add('closing');
     el.closeTimer = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, reduced() ? 170 : 250);
   }
-  let toastTimer;
-  function toast(msg) {
-    const t = $('toast'); t.textContent = msg; reveal(t, true);
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => reveal(t, false), 3200);
+  // Only for problems you need to do something about (location off, no connection). Everything else
+  // is shown by the thing you pressed.
+  let problemTimer;
+  function problem(msg) {
+    const t = $('problem'); t.textContent = msg; reveal(t, true);
+    clearTimeout(problemTimer); problemTimer = setTimeout(() => reveal(t, false), 5000);
   }
   function say(text) {
-    if (!state.profile.voice || !('speechSynthesis' in window)) return;
+    if (!nav || !state.profile.voice || !('speechSynthesis' in window)) return;
     try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-AU'; speechSynthesis.speak(u); } catch (e) {}
   }
 
@@ -115,7 +117,7 @@
   setTimeout(doneLoading, 12000);
   function flyIn() {
     const three = state.profile.view !== '2d', target = myPos || DEFAULT_CENTRE;
-    const done = () => { landed = true; if (myPos && !lookedAround) setFollow(true); compassHint(); };
+    const done = () => { landed = true; if (myPos && !lookedAround) setFollow(true); };
     if (reduced()) { map.jumpTo({ center: ll(target), zoom: 16 }); return done(); }
     map.flyTo({ center: ll(target), zoom: myPos ? (three ? 17.6 : 17) : 15.5, pitch: myPos && three ? 60 : 0, bearing: myPos && !state.profile.north ? heading ?? 0 : 0,
       duration: 2600, curve: 1.6, essential: true });
@@ -123,18 +125,18 @@
   }
   map.on('sourcedata', e => { if (e.sourceId === 'openmaptiles' && e.tile) gotTiles = true; });
   map.on('error', () => {
-    if (!fellBack && !gotTiles) { fellBack = true; doneLoading(); toast("The street map isn't loading. Check your connection."); }
+    if (!fellBack && !gotTiles) { fellBack = true; doneLoading(); problem("The street map isn't loading. Check your connection."); }
   });
   const empty = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
     for (const id of ['zones', 'route', 'spots', 'glow']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
     map.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': '#8b6cff', 'fill-opacity': 0.12 } });
     map.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#8b6cff', 'line-width': 2, 'line-dasharray': [2, 2] } });
-    // The route goes over the streets but under the buildings and names.
+    // The route goes over the streets and buildings (so it's never cut off) but under the names.
     const c = MapStyle.COLOURS[theme()], round = { 'line-cap': 'round', 'line-join': 'round' };
     const w = extra => ['interpolate', ['exponential', 2], ['zoom'], 12, 5 + extra, 17, 8 + extra, 21, 60 + extra * 5];
-    map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.routeEdge, 'line-width': w(4) } }, 'building');
-    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.route, 'line-width': w(0) } }, 'building');
+    map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.routeEdge, 'line-width': w(4) } }, 'border');
+    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.route, 'line-width': w(0) } }, 'border');
     // Places that may be hard to get through. Solid red = the map data says so, dashed amber = our guess.
     // Admins see them all; everyone sees the one they're coming up to, softly pulsing (the glow layers).
     const red = '#ff4d5e', amber = '#ffb020', line = ['==', ['geometry-type'], 'LineString'], sure = ['==', ['get', 'sure'], true];
@@ -143,8 +145,8 @@
     map.addLayer({ id: 'spots-maybe', type: 'line', source: 'spots', minzoom: 14, filter: ['all', line, ['!', sure]], paint: { 'line-color': amber, 'line-width': sw, 'line-dasharray': [1.6, 1.2], 'line-opacity': see } }, 'building');
     map.addLayer({ id: 'spots-point', type: 'circle', source: 'spots', minzoom: 15, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': red, 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     const tint = ['case', ['get', 'sure'], red, amber], slow = { duration: reduced() ? 0 : PULSE, delay: 0 };
-    map.addLayer({ id: 'glow-wide', type: 'line', source: 'glow', filter: line, layout: round, paint: { 'line-color': tint, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 12, 18, 26, 21, 120], 'line-blur': ['interpolate', ['exponential', 2], ['zoom'], 14, 6, 18, 14, 21, 60], 'line-opacity': 0.1, 'line-opacity-transition': slow } }, 'building');
-    map.addLayer({ id: 'glow-line', type: 'line', source: 'glow', filter: line, layout: round, paint: { 'line-color': tint, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 3, 18, 8, 21, 40], 'line-opacity': 0.3, 'line-opacity-transition': slow } }, 'building');
+    map.addLayer({ id: 'glow-wide', type: 'line', source: 'glow', filter: line, layout: round, paint: { 'line-color': tint, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 12, 18, 26, 21, 120], 'line-blur': ['interpolate', ['exponential', 2], ['zoom'], 14, 6, 18, 14, 21, 60], 'line-opacity': 0.1, 'line-opacity-transition': slow } }, 'border');
+    map.addLayer({ id: 'glow-line', type: 'line', source: 'glow', filter: line, layout: round, paint: { 'line-color': tint, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 3, 18, 8, 21, 40], 'line-opacity': 0.3, 'line-opacity-transition': slow } }, 'border');
     map.addLayer({ id: 'glow-point', type: 'circle', source: 'glow', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': red, 'circle-radius': 20, 'circle-blur': 0.5, 'circle-opacity': 0.2, 'circle-opacity-transition': slow } });
     // Hide clutter: park, garden and shelter symbols. (Bus and train stops stay.)
     const HIDE = ['park', 'garden', 'florist', 'shelter', 'picnic_site', 'grass', 'nature_reserve'];
@@ -236,7 +238,7 @@
   function respond(id, kind, user = userId) {
     const a = state.alerts.find(x => x.id === id);
     if (!a || a.by === user || a.responders[user] || !choices(a).includes(kind)) return false;
-    if (user === userId && kind === 'notThere' && !isClose(a)) { toast(FAR_HINT); return false; }
+    if (user === userId && kind === 'notThere' && !isClose(a)) return false;
     a.responders[user] = kind; a[kind]++;
     if (kind === 'stillThere') a.lastStillThere = Date.now();
     if (user === userId) state.votes[id] = kind;
@@ -244,7 +246,6 @@
     if (gone) { state.alerts = state.alerts.filter(x => x !== a); removePin(id); }
     else refreshCard(id);
     save(); renderAlerts(); renderProfile();
-    if (user === userId) toast(gone ? 'Thanks! Report removed' : kind === 'stillThere' ? 'Thanks! Report confirmed' : 'Thanks for letting us know');
     return true;
   }
   // Pressed: a quick tick on the button, then it shows as used.
@@ -268,21 +269,18 @@
     const a = state.alerts.find(x => x.id === id); if (!a) return;
     if (what === 'delete') {
       if (btn && !btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Tap to confirm'; return; }
-      state.alerts = state.alerts.filter(x => x !== a); removePin(id); toast('Report deleted');
+      state.alerts = state.alerts.filter(x => x !== a); removePin(id);
     } else if (what === 'perm') {
       a.permanent = !a.permanent; a.lastStillThere = Date.now();
       markers[id]?.getElement().classList.toggle('perm', a.permanent);
-      toast(a.permanent ? "Permanent: it won't expire or be voted off" : 'Back to normal: it can expire or be voted off');
       refreshCard(id);
     } else if (what === 'block') {
       a.block = !a.block;
       markers[id]?.getElement().classList.toggle('barrier', pinBarrier(a));
-      toast(a.block ? 'Directions will always go around this' : 'Directions can go past this again');
       refreshCard(id);
     } else if (what === 'hide') {
       a.hidden = !a.hidden;
       markers[id]?.getElement().classList.toggle('secret', a.hidden);
-      toast(a.hidden ? 'Hidden from the map. It only pops up when someone is near.' : 'Everyone can see this on the map');
       refreshCard(id);
     }
     save(); renderAlerts();
@@ -296,7 +294,6 @@
   $('p-admin').addEventListener('change', e => {
     state.profile.admin = e.target.checked; save(); adminUi(); drawMap(); drawSpots(); loadSpots(); spotPop?.remove();
     if (!isAdmin()) resetReport();
-    toast(e.target.checked ? 'Admin mode on' : 'Admin mode off. You see what everyone else sees.');
   });
   $('admin-pill').addEventListener('click', () => showTab('profile'));
 
@@ -355,12 +352,11 @@
     spotPop?.remove();
     if (what === 'report') return startCustom(p, title, k.icon);
     if (what === 'clear') {
-      state.cleared.push({ kind, lat: p[0], lng: p[1] }); save(); spotsChanged();
-      return toast('Removed. No more alerts for this one.');
+      state.cleared.push({ kind, lat: p[0], lng: p[1] }); save();
+      return spotsChanged();
     }
     addReport({ type: 'custom', title, icon: k.icon, note: 'Directions go around this.', modes: [...ALL],
       block: true, permanent: true, hidden: true, range: 50 }, p);
-    toast('Blocked. Directions will go around this stretch.');
   }
 
   // ---------- You: the GPS arrow ----------
@@ -484,27 +480,35 @@
   map.on('rotate', drawCompass);
   $('btn-compass').addEventListener('click', () => {
     setNorth(!state.profile.north);
-    toast(state.profile.north ? 'Locked to north' : 'Map turns with you');
     if (follow) camera(); else map.easeTo({ bearing: 0, duration: 400 });
   });
 
-  // Phone compass. We listen from the moment the app opens, which is enough on most Androids.
-  // iPhones (and some browsers) only allow it after a tap, so there the first tap anywhere turns it on.
-  let granted = false, asking = false, refused = false;
+  // Phone compass. Androids send readings from the moment the app opens. iPhones only allow it after a
+  // tap, and only if we start listening after they've said yes, so there the first tap anywhere does it.
   const mustAsk = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function';
+  const tapFirst = mustAsk() && !('ondeviceorientationabsolute' in window);   // iPhone and iPad
+  let compassAt = 0, answer = null;   // when the last reading came in; what the phone said when we asked
+  const compassWorks = () => Date.now() - compassAt < 3000;
   function listen() {
     for (const ev of ['deviceorientationabsolute', 'deviceorientation']) { removeEventListener(ev, onTurn, true); addEventListener(ev, onTurn, true); }
   }
-  function startCompass(again) {
-    if (!mustAsk() || compass != null || granted || asking || (refused && !again)) return;
-    asking = true;
-    DeviceOrientationEvent.requestPermission()
-      .then(r => { if (r === 'granted') { granted = true; listen(); } else refused = true; })
-      .catch(() => {})   // didn't count as a tap: the next one will
-      .finally(() => { asking = false; });
+  // Runs on every tap until readings arrive. Once you've answered, the phone doesn't ask again.
+  function startCompass() {
+    if (!mustAsk() || compassWorks()) return;
+    try { DeviceOrientationEvent.requestPermission().then(r => { answer = r; if (r === 'granted') listen(); }, () => {}); } catch (e) {}
   }
-  for (const ev of ['click', 'touchend']) document.addEventListener(ev, () => startCompass(), true);
-  function compassHint() { if (mustAsk() && navigator.maxTouchPoints && compass == null && !granted && !refused) toast('Tap anywhere to turn on the compass'); }
+  for (const ev of ['click', 'touchend']) document.addEventListener(ev, startCompass, true);
+  // Phones can stop the sensors while the app is in the background.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (!tapFirst || answer === 'granted')) listen(); });
+  // Locate button: if the compass still isn't working after a moment, say how to fix it.
+  function checkCompass() {
+    if (!tapFirst) return;
+    setTimeout(() => {
+      if (compassWorks()) return;
+      if (answer === 'denied') problem('The compass is turned off. Close this tab, open Heads Up! again, tap the map and choose Allow.');
+      else if (answer === 'granted') problem('No compass reading from your phone. Check Settings, Privacy & Security, Location Services, System Services, Compass Calibration is on.');
+    }, 2500);
+  }
   function onTurn(e) {
     let h = e.webkitCompassHeading;
     if (h == null && e.absolute && e.alpha != null) {
@@ -513,7 +517,9 @@
       h = Math.atan2(-Math.cos(b) * Math.sin(a) - Math.cos(a) * Math.sin(g) - Math.cos(g) * Math.sin(a) * Math.sin(b),
         Math.cos(b) * Math.cos(a) - Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.cos(g) * Math.sin(b)) / r;
     }
-    if (h == null || isNaN(h) || e.webkitCompassAccuracy < 0) return;
+    // iPhones often report a poor accuracy (-1) but still give a usable direction. Only a negative direction means none.
+    if (h == null || isNaN(h) || h < -180 || (e.webkitCompassHeading != null && h < 0)) return;
+    compassAt = Date.now();
     h += screen.orientation?.angle || 0;   // phone turned sideways
     compass = (h + 720) % 360;
   }
@@ -549,13 +555,13 @@
       err => {   // only a refusal stops us; a slow or lost signal just waits for the next fix
         if (err.code !== 1) return;
         navigator.geolocation.clearWatch(watchId); watchId = null;
-        if (!gpsWarned) { gpsWarned = true; toast('Location is off. Turn it on for directions and reports.'); }
+        if (!gpsWarned) { gpsWarned = true; problem('Location is off. Turn it on for directions and reports.'); }
       },
       { enableHighAccuracy: true, maximumAge: 1000 });
   }
   $('btn-locate').addEventListener('click', () => {
-    startCompass(true); watchGps();
-    if (myPos) setFollow(true); else toast('Finding you...');
+    gpsWarned = false; startCompass(); watchGps(); checkCompass();
+    if (myPos) setFollow(true);
   });
 
   // ---------- Alerts on approach ----------
@@ -563,7 +569,7 @@
   // heading and getting closer) and within your warning distance.
   const warned = new Map(), lastDist = new Map();
   function checkAhead(p) {
-    const W = +state.profile.warn;
+    const W = WARN_RANGE;
     const busy = !$('banner').hidden && Date.now() - warn.at < 6000;   // let people read one before the next
     for (const a of live()) {
       markers[a.id]?.getElement().firstChild.classList.toggle('near', metres(p, at(a)) <= 100 + (TYPES[a.type].radius || 0));
@@ -753,7 +759,8 @@
 
   // Reported barriers to go around: the 40 closest to this trip (the service takes 50, and we keep room for stairs).
   function barriers(from, to, mode) {
-    return live().filter(a => blocks(a, mode)).map(at).filter(p => metres(p, from) > 40 && metres(p, to) > 40)
+    const reach = metres(from, to) * 1.5 + 300;   // further off than this, no sensible route goes there
+    return live().filter(a => blocks(a, mode)).map(at).filter(p => metres(p, from) > 40 && metres(p, to) > 40 && metres(p, from) + metres(p, to) < reach)
       .sort((a, b) => metres(a, from) + metres(a, to) - metres(b, from) - metres(b, to)).slice(0, 40);
   }
   // Known gates, steep paths and so on that this traveller shouldn't be sent through. (Stairs are checked in geo.js.)
@@ -775,7 +782,8 @@
     $('route-sum').textContent = 'Finding the best way...';
     $('route-alerts').innerHTML = ''; $('route-go').disabled = true;
     from = from || myPos;
-    if (!from) { from = near(); toast('Starting from the map centre. Turn on location to start from you.'); }
+    const guess = !from;
+    if (guess) from = near();
     const mode = state.profile.mode;
     // Route around reported barriers that matter for how you travel.
     const avoid = barriers(from, [r.lat, r.lng], mode);
@@ -791,6 +799,7 @@
     setFollow(false);
     const mins = Math.max(1, Math.round(plan.total / MODES[mode].speed / 60));
     const notes = [], stop = whyNot(plan, mode);
+    if (guess) notes.push('From the middle of the map, as your location is off');
     if (plan.paths != null) notes.push(`${Math.round(plan.paths * 100)}% on footpaths${mode === 'bike' ? ' and bike paths' : ''}`);
     if (mode !== 'walk' && plan.checked && !plan.hasStairs) notes.push('No stairs');
     if (mode === 'walk' && plan.hasStairs) notes.push('Includes stairs');
@@ -818,6 +827,14 @@
   $('route-go').addEventListener('click', startNav);
 
   // ---------- Turn-by-turn ----------
+  function setVoice(on) {
+    state.profile.voice = on; save();
+    $('btn-mute').innerHTML = icon(on ? 'sound' : 'muted');
+    $('btn-mute').setAttribute('aria-label', on ? 'Mute spoken directions' : 'Turn spoken directions back on');
+    $('btn-mute').setAttribute('aria-pressed', !on);
+    if (!on) try { speechSynthesis.cancel(); } catch (e) {}
+  }
+  $('btn-mute').addEventListener('click', () => setVoice(!state.profile.voice));
   let nav = null;
   function startNav() {
     if (!plan) return;
@@ -853,22 +870,22 @@
   }
   async function reroute(p) {
     nav.lastReroute = Date.now(); nav.off = 0;
-    toast('Finding a new way...'); say('Re-routing');
+    $('turn-text').textContent = 'Finding a new way...'; say('Re-routing');
     const mode = state.profile.mode;
     const avoid = barriers(p, [dest.lat, dest.lng], mode);
     try {
       const np = await Geo.route(p, [dest.lat, dest.lng], mode, avoid, hardSpots(p, [dest.lat, dest.lng], mode));
       if (!nav) return;
-      if (whyNot(np, mode)) { toast('No step-free way from here. Head back to your route.'); say('No step-free way from here. Head back to your route.'); return; }
+      if (whyNot(np, mode)) { problem('No step-free way from here. Head back to your route.'); say('No step-free way from here. Head back to your route.'); return; }
       markOnRoute(np); plan = np; nav.plan = np; nav.seg = 0; nav.spoke = new Set(); drawRoute();
-    } catch (e) { toast("Couldn't get new directions. Keep going or try again."); }
+    } catch (e) { problem("Couldn't get new directions. Keep going or try again."); }
   }
   function arrive() {
     if (!nav) return;
     state.profile.routes = (state.profile.routes || 0) + 1; save();
     say("You've arrived. Nice one!");
-    toast("You've arrived!");
     endNav();
+    showSuccess("You've arrived!");
   }
   function endNav() {
     nav = null; plan = null;
@@ -939,7 +956,7 @@
       photo = c.toDataURL('image/jpeg', 0.7); URL.revokeObjectURL(url);
       $('photo-preview').src = photo; $('photo-preview').hidden = false;
     };
-    img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that photo"); };
+    img.onerror = () => { URL.revokeObjectURL(url); problem("Couldn't read that photo"); };
     img.src = url;
   });
   function resetReport() {
@@ -954,7 +971,7 @@
   function startReport() {
     if (tab !== 'map') showTab('map');
     // Reports go exactly where you're standing, so we need your location (admins can pick a spot instead).
-    if (!myPos && !isAdmin()) { watchGps(); return toast('Turn on location to report. Reports go exactly where you are.'); }
+    if (!myPos && !isAdmin()) { watchGps(); return problem('Turn on location to report. Reports go exactly where you are.'); }
     if (!draft) resetReport();
     if (!isAdmin() || !myPos && !pickAt) where = isAdmin() ? 'pick' : 'here';
     reporting = true; setWhere(where);
@@ -965,7 +982,7 @@
     if (!reporting) return;
     reporting = false; stopPick();
     reveal($('sheet-report'), false);
-    if (!keep) resetReport(); else if (draft) toast('Kept as a draft. Tap Report to finish it.');
+    if (!keep) resetReport();   // a draft comes back next time you tap Report
   }
   function setWhere(w) {
     where = w;
@@ -988,7 +1005,7 @@
   }
   $('where').addEventListener('click', e => {
     const b = e.target.closest('[data-where]'); if (!b) return;
-    if (b.dataset.where === 'pick') startPick(); else if (myPos) setWhere('here'); else toast('Turn on location to use where you are');
+    if (b.dataset.where === 'pick') startPick(); else if (myPos) setWhere('here'); else problem('Turn on location to use where you are');
   });
   $('pick-cancel').addEventListener('click', () => { stopPick(); setWhere(pickAt ? 'pick' : myPos ? 'here' : 'pick'); reveal($('sheet-report'), true); });
   $('btn-report').addEventListener('click', () => (reporting ? endReport(true) : startReport()));
@@ -1014,19 +1031,18 @@
     const a = addReport(f, p);
     if (here) warned.set(a.id, Date.now());   // you're standing at it: no need to warn you
     endReport(false); renderProfile();
-    showSuccess();
-    toast(f.hidden ? 'Saved. It pops up when someone is near.' : 'Report posted. Thanks for looking out for everyone!');
+    showSuccess(f.hidden ? 'Report saved' : 'Report posted');
   });
   function addReport(fields, p) {
     const now = Date.now();
     const a = { id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 6), sub: null, note: '', ...fields, lat: p[0], lng: p[1], created: now, lastStillThere: now,
-      by: userId, byName: state.profile.name || 'Someone', stillThere: 0, notThere: 0, responders: {}, source: 'user' };
+      by: userId, byName: 'Someone', stillThere: 0, notThere: 0, responders: {}, source: 'user' };
     state.alerts.push(a); save(); drawMap(a.id);
     return a;
   }
   let successTimer;
-  function showSuccess() {
-    const el = $('success');
+  function showSuccess(text) {
+    const el = $('success'); $('success-text').textContent = text;
     el.hidden = false; el.classList.remove('out'); void el.offsetWidth; el.classList.add('in');
     clearTimeout(successTimer);
     successTimer = setTimeout(() => { el.classList.add('out'); successTimer = setTimeout(() => { el.hidden = true; el.classList.remove('in', 'out'); }, 250); }, 1000);
@@ -1073,7 +1089,7 @@
     drawMap(); renderAlerts();
     if (myPos) checkSpots(myPos);
   }
-  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); toast(`${MODES[b.dataset.mode].label} mode`); }));
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   const VIEWS = { '3d': '3D', '2d': '2D', pov: 'Street' };
   const showBuildings = () => { if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', state.profile.view === '2d' ? 'none' : 'visible'); };
   function setView(v) {
@@ -1088,7 +1104,7 @@
   function pickView(v) {
     setView(v);
     if (tab !== 'map') showTab('map');
-    if (v === 'pov' && !myPos) toast('Turn on location to use the street view');
+    if (v === 'pov' && !myPos) problem('Turn on location to use the street view');
     if (plan && !nav) return;              // looking over a route: use it once you start
     if (myPos && (follow || v === 'pov')) setFollow(true);
     else map.easeTo({ pitch: v === '2d' ? 0 : 60, duration: reduced() ? 0 : 500 });
@@ -1108,16 +1124,12 @@
     if (state.profile.theme !== 'auto') return;
     document.documentElement.dataset.theme = theme(); map.setStyle(MapStyle.build(theme()), { diff: false });
   });
-  $('p-name').addEventListener('input', e => { state.profile.name = e.target.value.trim(); save(); });
-  $('p-voice').addEventListener('change', e => { state.profile.voice = e.target.checked; save(); if (e.target.checked) say('Voice on'); });
-  $('p-warn').addEventListener('change', e => { state.profile.warn = +e.target.value; save(); });
 
   function renderProfile() {
     const p = state.profile, by = state.km;
     const total = Object.values(by).reduce((s, k) => s + k, 0);
     const max = Math.max(...Object.values(by), 0.001), checked = p.checkedBefore + Object.keys(state.votes).length;
-    $('p-name').value = p.name; $('p-voice').checked = p.voice; $('p-warn').value = String(p.warn);
-    $('s-km').textContent = total.toFixed(1);
+        $('s-km').textContent = total.toFixed(1);
     $('mode-bars').innerHTML = Object.entries(MODES).map(([k, m]) => `
       <div class="bar"><span>${icon(m.icon)} ${m.label}</span><div><i style="width:${(by[k] / max) * 100}%"></i></div><b>${by[k].toFixed(1)} km</b></div>`).join('');
     $('s-routes').textContent = p.routes || 0; $('s-reports').textContent = p.reports; $('s-votes').textContent = checked;
@@ -1145,7 +1157,8 @@
   document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', `<span>${icon(el.dataset.icon)}</span>`));
   $('q-go').innerHTML = icon('search'); $('btn-locate').innerHTML = icon('locate');
   setMode(state.profile.mode); setView(state.profile.view); setTheme(state.profile.theme); setNorth(state.profile.north); renderProfile(); adminUi();
-  watchGps(); listen();
+  setVoice(state.profile.voice);
+  watchGps(); if (!tapFirst) listen();
 
   // Hooks for automated tests.
   window.HeadsUp = { onPosition, state, planTo, respond, adminAction, get nav() { return nav; }, get myPos() { return myPos; }, get follow() { return follow; }, me, map };

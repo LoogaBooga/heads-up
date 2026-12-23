@@ -30,6 +30,8 @@ const ICON = (() => {
     city: `<path d="M3 20.5V9.5l5.5-3.2 5.5 3.2v11Z" fill="#dfe6f5" ${O}/><path d="M14 20.5v-8.2l3.5-2.3 3.5 2.3v8.2Z" fill="#a9c1ff" ${O}/><path d="M6.3 12h1.4M9.3 12h1.4M6.3 15.5h1.4M9.3 15.5h1.4M16.8 14.5h1.4" stroke="#2b2f45" stroke-width="1.4" stroke-linecap="round"/><path d="M2 20.5h20" ${O}/>`,
     search: `<circle cx="10.5" cy="10.5" r="6" ${C} stroke-width="2.6"/><path d="m15.2 15.2 4.8 4.8" ${C} stroke-width="2.8"/>`,
     locate: `<path d="M20.5 3.5 3.6 10.7l7.3 2.4 2.4 7.3Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`,
+    sound: `<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" ${C} stroke-width="2"/>`,
+    muted: `<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m16 9.5 5 5m0-5-5 5" ${C} stroke-width="2.2"/>`,
     clock: `<circle cx="12" cy="12" r="8.5" ${C} stroke-width="2"/><path d="M12 7.5V12l3 2" ${C} stroke-width="2"/>`,
     stillThere: `<circle cx="12" cy="12" r="9" fill="#c8f0d8" ${O}/><path d="m7.6 12.4 3 3 5.8-6.3" fill="none" stroke="#1f7a4d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
     notThere: `<circle cx="12" cy="12" r="9" fill="#ffe1e1" ${O}/><path d="m8.7 8.7 6.6 6.6m0-6.6-6.6 6.6" stroke="#d63c3c" stroke-width="2.4" stroke-linecap="round"/>`,

@@ -236,8 +236,13 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #tabs button[aria-current] { color: var(--blue); }
 #tabs button { transition: color .2s ease; }
 
-#toast { position: fixed; z-index: 40; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
-  padding: 12px 18px; border-radius: 18px; width: max-content; max-width: min(calc(100% - 32px), 420px); font-weight: 700; text-align: center; box-shadow: var(--shadow); }
+#problem { position: absolute; z-index: 40; top: calc(110px + var(--safe-t)); left: 12px; right: 12px; width: fit-content; max-width: min(calc(100% - 24px), 440px); margin: 0 auto;
+  background: var(--panel); color: var(--ink); border: 2.5px solid var(--line); border-radius: 20px; padding: 12px 18px; font-weight: 700; box-shadow: var(--shadow); }
+#problem:not([hidden]) { animation: fade-in .25s ease-out; }
+#problem.closing { animation: fade-out .2s ease-in forwards; }
+#turn:not([hidden]) ~ :is(#banner, #spot-note, #problem) { top: calc(134px + var(--safe-t)); }   /* clear of a two-line direction */
+#btn-mute { flex: none; margin-left: auto; width: 46px; min-height: 46px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.2); color: #fff; font-size: 22px; display: grid; place-items: center; }
+#btn-mute[aria-pressed="true"] { background: #fff; color: #0a5cff; }
 
 /* Loading */
 #loading { position: absolute; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 4px; color: #fff;
@@ -290,7 +295,6 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 .fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active { transform: scale(.94); }
 .sheet:not([hidden]) { animation: sheet-up .3s cubic-bezier(.2, .8, .3, 1); }
 #results:not([hidden]) { animation: list-in .22s ease-out; transform-origin: top; }
-#toast:not([hidden]) { animation: toast-in .25s ease-out; }
 #pick-bar:not([hidden]), #navbar:not([hidden]) { animation: card-up .3s ease-out; }
 #turn:not([hidden]) { animation: banner-down .3s cubic-bezier(.2, .8, .3, 1); }
 #search:not([hidden]), #admin-pill:not([hidden]) { animation: fade-in .3s ease-out; }
@@ -309,7 +313,6 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 .sheet.closing { animation: sheet-down .25s ease-in forwards; pointer-events: none; }
 #results.closing { animation: list-out .2s ease-in forwards; pointer-events: none; }
 #banner.closing { animation: banner-up .25s ease-in forwards; }
-#toast.closing { animation: toast-out .22s ease-in forwards; }
 #pick-bar.closing { animation: fade-out .2s ease-in forwards; }
 .tick { display: inline-block; animation: tick .28s cubic-bezier(.3, 1.6, .5, 1); }
 
@@ -318,8 +321,6 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 @keyframes list-in { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
 @keyframes list-out { to { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
 @keyframes banner-up { to { transform: translateY(-140%); opacity: 0; } }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
-@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 12px); } }
 @keyframes slide-in { from { transform: translateX(28px); opacity: 0; } }
 @keyframes drop { 0% { transform: translateY(-48px); opacity: 0; } 55% { transform: translateY(0); opacity: 1; } 75% { transform: translateY(-8px); } 100% { transform: translateY(0); } }
 @keyframes shrink-out { to { transform: scale(.2); opacity: 0; } }
@@ -337,9 +338,7 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 /* Reduce motion: no bounces, slides, scaling or pulses; simple fades only. */
 @media (prefers-reduced-motion: reduce) {
   .fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active, .pin-in.active { transform: none; }
-  .sheet:not([hidden]), #results:not([hidden]), #toast:not([hidden]), #pick-bar:not([hidden]), #navbar:not([hidden]), #turn:not([hidden]), .step:not([hidden]), .pin-in.drop, .maplibregl-popup-content:not(.still), #banner:not([hidden]), .tick, #success.in { animation: fade-in .2s ease-out both; }
-  .pin-in.leaving, .sheet.closing, #results.closing, #banner.closing, #toast.closing, #pick-bar.closing { animation: fade-out .17s ease-in forwards; }
-  .fabs { transition: none; }
+  .sheet:not([hidden]), #results:not([hidden]),   .pin-in.leaving, .sheet.closing, #results.closing, #banner.closing,   .fabs { transition: none; }
   #success.in .done-check svg { animation: none; stroke-dashoffset: 0; }
   .pin-in.near .bubble { animation: none; box-shadow: 0 0 0 4px rgba(31, 182, 255, .8); }  /* still marked, just not moving */
   .pin-in.active .bubble { box-shadow: 0 0 0 4px var(--blue); }

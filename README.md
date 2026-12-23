@@ -21,11 +21,12 @@ Walking, bike and wheelchair GPS with community alerts.
 - **Reports go exactly where you're standing** (your GPS position). Location must be on to report.
 - **Responses**: others can press **Still there** (from anywhere) or **Not there** (only within 50 m of the report). 3 different users pressing Not there removes it. Types 1, 2, 3 and 5 also expire if nobody presses Still there for 7 days. One response per user per report; you can't respond to your own.
 - **Each report stores**: type, sub-type, note, photo (hazard only), location, time reported, reporter ID, and the Still there / Not there counts.
-- **Warnings only on approach**: a report pops up once, when it's ahead of you and within your warning distance (default 200 m; 100 to 400 m in Profile). Its pin pulses softly while you're within 100 m.
+- **Warnings only on approach**: a report pops up once, when it's ahead of you and within 100 m. Its pin pulses softly while you're within 100 m.
 - **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
-- **Profile**: travel mode, map view, warning distance, voice on/off, km travelled, routes finished, reports posted and checked, badges.
+- **Profile**: travel mode, map view, km travelled, routes finished, reports posted and checked, badges.
 - **Animations**: short CSS animations throughout; with the phone's "reduce motion" setting on they become simple fades.
 - **Access alerts** (automatic, nothing to vote on): stairs, no footpath, unpaved, steep, narrow gate (red) and maybe no footpath (amber: none is recorded). As you come up to one, that stretch pulses softly on the map and a small note stays up until you're past it.
+- **Mute button** on the directions card. The app only speaks while navigating.
 - **Footpaths first**: routes use footpaths and paths, and the road only where there's no other way. Each route shows how much of it is on footpaths.
 - **Who goes where**: walking routes can use stairs. Wheelchair and bike routes never do: every route is checked for stairs, sent around them, and not offered at all if there's no step-free way.
 - **Admin mode** (Profile):

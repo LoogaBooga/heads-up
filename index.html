@@ -55,6 +55,7 @@
   <div id="turn" hidden>
     <div id="turn-arrow" class="turn-arrow"></div>
     <div class="turn-text"><b id="turn-dist">0 m</b><span id="turn-text">Head off</span></div>
+    <button id="btn-mute"></button>
   </div>
 
   <!-- Approach warning -->
@@ -72,6 +73,9 @@
   <!-- Coming up to stairs, no footpath...: stays until you're past it -->
   <div id="spot-note" role="status" hidden><div id="spot-pic" class="bubble"></div><div><b id="spot-title"></b><span id="spot-why"></span></div></div>
 
+  <!-- Something needs your attention: location off, no connection -->
+  <div id="problem" role="alert" hidden></div>
+
   <div class="fabs">
     <button id="btn-compass" class="fab round" aria-pressed="false" hidden>
       <svg id="needle" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 31 24H17Z" fill="#ff4d5e"/><path d="M24 43 17 24h14Z" fill="#9aa6c8"/><circle cx="24" cy="24" r="3" fill="#fff"/></svg><i aria-hidden="true">N</i>
@@ -81,7 +85,7 @@
     <button id="btn-report" class="fab report">Report</button>
   </div>
 
-  <div id="success" hidden role="status"><div class="done-check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b>Report posted</b></div>
+  <div id="success" hidden role="status"><div class="done-check" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M15 27l7 7 15-16"/></svg></div><b id="success-text">Report posted</b></div>
 
   <!-- Navigation bar -->
   <div id="navbar" hidden>
@@ -166,9 +170,6 @@
       </div>
     </div>
 
-    <label for="p-name">Your name</label>
-    <input id="p-name" type="text" maxlength="40" placeholder="Name">
-
     <h3>How do you get around?</h3>
     <div class="choice" id="modes">
       <button id="mode-walk" data-mode="walk" data-icon="walk">Walking</button>
@@ -189,16 +190,6 @@
       <button data-theme-set="light">Light</button>
       <button data-theme-set="auto">Match phone</button>
     </div>
-
-    <h3>Alerts</h3>
-    <label for="p-warn">Warn me when an alert is this far ahead</label>
-    <select id="p-warn">
-      <option value="100">100 m</option>
-      <option value="200">200 m</option>
-      <option value="300">300 m</option>
-      <option value="400">400 m</option>
-    </select>
-    <label class="check"><input type="checkbox" id="p-voice"> Spoken directions and alerts</label>
 
     <div class="big-stat"><span id="s-km">0.0</span> km travelled</div>
     <p class="hint small">Counted automatically while the app is open.</p>
@@ -222,7 +213,6 @@
   <button id="tab-profile" data-tab="profile" data-icon="face">Profile</button>
 </nav>
 
-<div id="toast" role="status" hidden></div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
 <script src="js/icons.js"></script>

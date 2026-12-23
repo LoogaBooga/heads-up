@@ -22,6 +22,7 @@ const TYPES = {
 // Pictures an admin can choose for a custom report: our own icons (names from icons.js) or any emoji.
 const CUSTOM_ICONS = ['noFootpath', 'stepsOnly', 'hazard', 'surface', 'roadworks', 'wheelchair', '🚸', '🚷', '🌳', '💡', '🐕', '💧'];
 const REMOVE_AFTER = 3;   // different users pressing "Not there" removes a report
+const WARN_RANGE = 100;     // metres: warn about reports this far ahead (over a minute's walk, about 20 seconds by bike)
 const NOT_THERE_RANGE = 50; // metres: you must be this close to a report to say it's not there
 const STALE_DAYS = 7;     // no "Still there" for this long: the report expires
 

@@ -155,8 +155,10 @@ const Geo = (() => {
   }
 
   // This is a walking, riding and rolling app, so routes stick to footpaths and paths, and only use
-  // the road where there's no other way. (Below 1 = preferred, above 1 = avoided.)
-  const ON_FOOT = { walkway_factor: 0.2, sidewalk_factor: 0.3, driveway_factor: 8, alley_factor: 3 };
+  // the road where there's no other way. (Below 1 = preferred, above 1 = avoided.) Keep the preference
+  // gentle: many shared paths are mapped as cycleways, which don't get it, so a strong one sends
+  // people on long detours around a perfectly good path.
+  const ON_FOOT = { walkway_factor: 0.7, sidewalk_factor: 0.7, driveway_factor: 8, alley_factor: 3 };
   const COSTING = {
     walk: ['pedestrian', { ...ON_FOOT }],
     wheelchair: ['pedestrian', { ...ON_FOOT, type: 'wheelchair', step_penalty: 43200 }],
