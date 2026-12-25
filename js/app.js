@@ -1052,7 +1052,10 @@
   // the GitHub repository can send them. Each: { id, kind, icon, title, text, until }.
   const KINDS = { warning: '⚠️', info: '📣', fun: '🎉' };
   const EDIT_URL = 'https://github.com/LoogaBooga/heads-up/edit/main/messages.json';
-  let sent = [], showing = null;
+  const SHOW_FOR = 10;         // seconds on screen before it shrinks into the little button
+  const RELAUNCH = 5 * 60000;  // away this long counts as opening the app again
+  let sent = [], showing = null, queue = [], asked = false, left = 0;
+  const popped = new Set();    // already popped up since the app was opened
   const current = list => list.filter(m => m && m.id && m.title && m.until > Date.now());
   async function checkMessages() {
     try {
@@ -1062,28 +1065,57 @@
       sent = Array.isArray(list) ? current(list) : [];
     } catch (e) { return; }   // no connection: keep what we have
     state.seen = (state.seen || []).slice(-100);
-    nextMessage(); drawSent();
+    popUp(); drawSent();
   }
-  function nextMessage() {
-    if (showing && !showing.preview && !sent.some(m => m.id === showing.id)) { showing = null; reveal($('message'), false); }   // taken down
-    if (showing) return;
-    // Warnings first.
-    const m = sent.filter(x => !(state.seen || []).includes(x.id)).sort((a, b) => (b.kind === 'warning') - (a.kind === 'warning'))[0];
-    if (m) showMessage(m);
+  // Warnings pop up every time the app is opened; news and celebrations only once ever. After that they
+  // sit in the little button at the top right until they run out.
+  function popUp() {
+    sent = current(sent).sort((a, b) => (b.kind === 'warning') - (a.kind === 'warning'));   // warnings first
+    queue = queue.filter(m => sent.some(x => x.id === m.id));
+    for (const m of sent) {
+      if (popped.has(m.id)) continue;
+      popped.add(m.id);
+      if (m.kind === 'warning' || !(state.seen || []).includes(m.id)) queue.push(m);
+    }
+    if (showing && !showing.preview && !sent.some(m => m.id === showing.id)) closeMessage();   // taken down
+    else if (!showing) nextMessage();
+    drawMessageButton();
   }
+  function nextMessage() { const m = queue.shift(); if (m) showMessage(m); else asked = false; }
   function showMessage(m) {
-    showing = m;
-    $('message').className = KINDS[m.kind] ? m.kind : 'info';
+    showing = m; left = SHOW_FOR;
+    $('message').className = (KINDS[m.kind] ? m.kind : 'info') + (asked || m.preview ? ' asked' : '');
     $('message-pic').textContent = m.icon || KINDS[m.kind] || KINDS.info;
     $('message-title').textContent = m.title; $('message-text').textContent = m.text || '';
-    reveal($('message'), true);
+    reveal($('message'), true); drawMessageButton();
   }
-  $('message-ok').addEventListener('click', () => {
-    if (!showing.preview) { state.seen.push(showing.id); save(); }
-    showing = null; reveal($('message'), false); setTimeout(nextMessage, 400);
-  });
+  function closeMessage() {
+    if (showing && !showing.preview && !state.seen.includes(showing.id)) { state.seen.push(showing.id); save(); }
+    showing = null; reveal($('message'), false); drawMessageButton();
+    setTimeout(() => { if (!showing) nextMessage(); }, 400);
+  }
+  function drawMessageButton() {
+    const m = sent[0], el = $('btn-message');
+    el.hidden = !m || !!showing;
+    if (!m) return;
+    el.className = KINDS[m.kind] ? m.kind : 'info';
+    el.innerHTML = `<span>${esc(KINDS[m.kind] || KINDS.info)}</span>${sent.length > 1 ? `<i>${sent.length}</i>` : ''}`;
+    el.setAttribute('aria-label', `Show message: ${m.title}`);
+  }
+  $('message-ok').addEventListener('click', closeMessage);
+  $('btn-message').addEventListener('click', () => { asked = true; queue = [...sent]; nextMessage(); });
+  // Shrinks by itself, counting only while it can be seen. One you opened yourself stays until OK.
+  setInterval(() => {
+    if (!showing || asked || showing.preview || document.hidden || !loaded || getComputedStyle($('message')).visibility === 'hidden') return;
+    if (--left <= 0) closeMessage();
+  }, 1000);
   setInterval(() => { if (!document.hidden) checkMessages(); }, 5 * 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkMessages(); });
+  let awaySince = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { awaySince = Date.now(); return; }
+    if (awaySince && Date.now() - awaySince > RELAUNCH) popped.clear();
+    checkMessages();
+  });
 
   // Admin: write one, preview it, then paste it into GitHub.
   const write = () => {

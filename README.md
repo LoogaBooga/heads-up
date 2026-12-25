@@ -33,7 +33,7 @@ Walking, bike and wheelchair GPS with community alerts.
   - Delete reports, place them anywhere, make them permanent, block routes, hide them from the map.
   - **Custom reports**: your own title, description and picture (one of our icons or any emoji), who it's for, and how close someone must be. Hidden ones aren't on the map or in lists for users; they only pop up when someone is near.
   - **Every access alert on the map** (see below). Tap one to block that stretch for everyone, remove it if it's wrong, or write a custom report there.
-  - **Message everyone** (heat warning, Merry Christmas): write it in Profile, tap Copy to send, then paste it into `messages.json` on GitHub. Everyone sees it once, within a few minutes. Only people who can edit this repository can send one.
+  - **Message everyone** (heat warning, Merry Christmas): write it in Profile, tap Copy to send, then paste it into `messages.json` on GitHub. It reaches everyone within a few minutes. Warnings pop up every time the app is opened, the others once; then they shrink into a small button at the top right that opens them again. Only people who can edit this repository can send one.
 
 **Admin mode is not secure yet.** There are no accounts, so anyone can switch it on, and blocks and custom reports only work on the phone that made them. Both need the shared backend (Roadmap 1).
 

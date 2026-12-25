@@ -238,7 +238,7 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #problem:not([hidden]) { animation: fade-in .25s ease-out; }
 #problem.closing { animation: fade-out .2s ease-in forwards; }
 #turn:not([hidden]) ~ :is(#banner, #spot-note, #problem) { top: calc(134px + var(--safe-t)); }   /* clear of a two-line direction */
-/* Message to everyone. Waits its turn: hidden while you're navigating or an alert is up. */
+/* Message to everyone. Waits its turn: hidden while an alert is up, or while navigating unless you opened it. */
 #message { position: absolute; z-index: 9; top: calc(112px + var(--safe-t)); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
   background: var(--panel); border: 2.5px solid var(--blue); border-radius: 22px; padding: 12px 12px 12px 14px; box-shadow: var(--shadow); }
 #message.warning { border-color: #ff8a3c; }
@@ -249,8 +249,19 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #message span { font-size: 14px; color: var(--muted); line-height: 1.35; }
 #message-ok { padding: 0 16px; }
 #message:not([hidden]) { animation: fade-in .3s ease-out; }
-#message.closing { animation: fade-out .25s ease-in forwards; }
-#turn:not([hidden]) ~ #message, #banner:not([hidden]) ~ #message, #spot-note:not([hidden]) ~ #message, #map:has(.maplibregl-popup) ~ #message { visibility: hidden; }
+#message { transform-origin: calc(100% - 22px) -20px; }   /* shrinks into the button */
+#message.closing { animation: message-away .25s ease-in forwards; }
+@keyframes message-away { to { transform: scale(.1); opacity: 0; } }
+#btn-message { position: absolute; z-index: 9; top: calc(72px + var(--safe-t)); right: 14px; width: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: var(--panel);
+  border: 2.5px solid var(--blue); font-size: 19px; line-height: 1; display: grid; place-items: center; box-shadow: var(--shadow); }
+#btn-message::before { content: ''; position: absolute; inset: -5px; }   /* easier to tap */
+#btn-message.warning { border-color: #ff8a3c; }
+#btn-message.fun { border-color: #3ac27e; }
+#btn-message i { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; border-radius: 10px; background: var(--blue); color: #fff; font: 900 11px/19px Nunito, sans-serif; }
+#btn-message:not([hidden]) { animation: fade-in .25s ease-out; }
+#turn:not([hidden]) ~ :is(#btn-message, #message) { top: calc(134px + var(--safe-t)); }
+#banner:not([hidden]) ~ #btn-message, #turn:not([hidden]) ~ #spot-note:not([hidden]) ~ #btn-message { visibility: hidden; }
+#turn:not([hidden]) ~ #message:not(.asked), #banner:not([hidden]) ~ #message, #spot-note:not([hidden]) ~ #message, #map:has(.maplibregl-popup) ~ #message { visibility: hidden; }
 #m-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: #d42a66; }
 #m-box summary::after { content: '›'; margin-left: auto; font-size: 24px; transition: transform .2s; }
 #m-box[open] summary::after { transform: rotate(90deg); }
@@ -354,7 +365,8 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 /* Reduce motion: no bounces, slides, scaling or pulses; simple fades only. */
 @media (prefers-reduced-motion: reduce) {
   .fab:active, .row button:active, .banner-actions button:active, .type-grid button:active, .choice button:active, .pin-in.active { transform: none; }
-  .sheet:not([hidden]), #results:not([hidden]),   .pin-in.leaving, .sheet.closing, #results.closing, #banner.closing,   .fabs { transition: none; }
+  .sheet:not([hidden]), #results:not([hidden]),   .pin-in.leaving, .sheet.closing, #results.closing, #banner.closing,   #message.closing { animation: fade-out .17s ease-in forwards; }
+  .fabs { transition: none; }
   #success.in .done-check svg { animation: none; stroke-dashoffset: 0; }
   .pin-in.near .bubble { animation: none; box-shadow: 0 0 0 4px rgba(31, 182, 255, .8); }  /* still marked, just not moving */
   .pin-in.active .bubble { box-shadow: 0 0 0 4px var(--blue); }
