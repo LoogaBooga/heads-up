@@ -1056,13 +1056,17 @@
   const RELAUNCH = 5 * 60000;  // away this long counts as opening the app again
   let sent = [], showing = null, queue = [], asked = false, left = 0;
   const popped = new Set();    // already popped up since the app was opened
-  const current = list => list.filter(m => m && m.id && m.title && m.until > Date.now());
+  const current = list => list.filter(m => m && m.id && m.title && m.until > Date.now()).filter((m, i, all) => all.findIndex(x => x.id === m.id) === i);
+  // Pasting on a phone is fiddly: also understand a list pasted inside, before or after the old one.
+  function readMessages(text) {
+    try { return [JSON.parse(text)].flat(Infinity); } catch (e) {}
+    return (text.match(/\{[^{}]*\}/g) || []).flatMap(t => { try { return [JSON.parse(t)]; } catch (e) { return []; } });
+  }
   async function checkMessages() {
     try {
       const r = await fetch('messages.json?t=' + Math.floor(Date.now() / 60000), { cache: 'no-store' });
       if (!r.ok) return;
-      const list = await r.json();
-      sent = Array.isArray(list) ? current(list) : [];
+      sent = current(readMessages(await r.text()));
     } catch (e) { return; }   // no connection: keep what we have
     state.seen = (state.seen || []).slice(-100);
     popUp(); drawSent();
