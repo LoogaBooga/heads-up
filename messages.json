@@ -1,1 +1,11 @@
-[]
+[[
+  {
+    "id": "mmy2b9suf",
+    "kind": "warning",
+    "icon": "🌧️",
+    "title": "Severe Rain Weather Warning!",
+    "text": "Heavy rain and damaging winds, gusts around 90km/h - delay travel and avoid flooded paths!",
+    "until": 1798205274951
+  }
+]
+]
