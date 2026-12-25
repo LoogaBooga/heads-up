@@ -175,8 +175,6 @@ select { min-height: 48px; }
 .key { display: inline-block; width: 22px; height: 5px; border-radius: 3px; vertical-align: middle; }
 .key.sure { background: #ff4d5e; }
 .key.maybe { background: repeating-linear-gradient(90deg, #ffb020 0 6px, transparent 6px 10px); }
-#photo-preview { display: block; max-width: 100%; max-height: 180px; border-radius: 16px; margin-top: 10px; }
-input[type=file] { font-size: 15px; }
 
 .list { list-style: none; padding: 0; margin: 8px auto 0; }
 .list li { display: flex; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); }
@@ -193,7 +191,6 @@ input[type=file] { font-size: 15px; }
 .pop small { color: var(--muted); display: block; }
 .pop .row { margin-top: 8px; gap: 6px; }
 .pop .row button { min-height: 40px; padding: 0 8px; font-size: 13px; background: var(--soft); }
-.pop .photo { display: block; width: 100%; max-height: 160px; object-fit: cover; border-radius: 12px; margin: 6px 0; }
 .pop .mine { margin: 8px 0 0; color: var(--muted); font-weight: 700; }
 .pop .row button { display: flex; align-items: center; justify-content: center; gap: 5px; }
 button.far { opacity: .5; }
@@ -241,6 +238,25 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #problem:not([hidden]) { animation: fade-in .25s ease-out; }
 #problem.closing { animation: fade-out .2s ease-in forwards; }
 #turn:not([hidden]) ~ :is(#banner, #spot-note, #problem) { top: calc(134px + var(--safe-t)); }   /* clear of a two-line direction */
+/* Message to everyone. Waits its turn: hidden while you're navigating or an alert is up. */
+#message { position: absolute; z-index: 9; top: calc(112px + var(--safe-t)); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
+  background: var(--panel); border: 2.5px solid var(--blue); border-radius: 22px; padding: 12px 12px 12px 14px; box-shadow: var(--shadow); }
+#message.warning { border-color: #ff8a3c; }
+#message.fun { border-color: #3ac27e; }
+#message-pic { font-size: 34px; line-height: 1; }
+#message > div:nth-child(2) { display: grid; overflow-wrap: anywhere; }
+#message b { font-size: 17px; font-weight: 900; line-height: 1.2; }
+#message span { font-size: 14px; color: var(--muted); line-height: 1.35; }
+#message-ok { padding: 0 16px; }
+#message:not([hidden]) { animation: fade-in .3s ease-out; }
+#message.closing { animation: fade-out .25s ease-in forwards; }
+#turn:not([hidden]) ~ #message, #banner:not([hidden]) ~ #message, #spot-note:not([hidden]) ~ #message, #map:has(.maplibregl-popup) ~ #message { visibility: hidden; }
+#m-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: #d42a66; }
+#m-box summary::after { content: '›'; margin-left: auto; font-size: 24px; transition: transform .2s; }
+#m-box[open] summary::after { transform: rotate(90deg); }
+#m-publish p { font-size: 14px; margin: 14px 0 8px; }
+#m-github { display: grid; place-items: center; min-height: 44px; border-radius: 16px; background: #d42a66; color: #fff; font-weight: 800; text-decoration: none; }
+#m-box h4 { margin: 18px 0 0; }
 #btn-mute { flex: none; margin-left: auto; width: 46px; min-height: 46px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.2); color: #fff; font-size: 22px; display: grid; place-items: center; }
 #btn-mute[aria-pressed="true"] { background: #fff; color: #0a5cff; }
 
@@ -251,6 +267,7 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #loading .scene { width: min(58vw, 250px); height: auto; overflow: visible; filter: drop-shadow(0 6px 10px rgba(0, 20, 90, .25)); }
 #loading b { font-size: 36px; font-weight: 900; margin-top: 10px; }
 #loading span { font-weight: 700; opacity: .85; }
+#start { margin-top: 18px; min-height: 56px; padding: 0 52px; border-radius: 999px; background: #fff; color: #0a5cff; font-size: 20px; font-weight: 900; box-shadow: 0 6px 16px rgba(0, 20, 90, .3); animation: fade-in .3s ease-out; }
 /* The footpath draws in under the walker, then carries on and goes away, looping while we wait. */
 .scene .path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: path-loop 2.4s ease-in-out infinite; }
 .scene .lpin { transform-box: view-box; transform-origin: 72px 44px; animation: pin-in .4s .25s cubic-bezier(.3, 1.5, .5, 1) both; }
@@ -298,7 +315,6 @@ button.used { background: light-dark(#e3f6ec, #24432f); color: light-dark(#1f7a4
 #pick-bar:not([hidden]), #navbar:not([hidden]) { animation: card-up .3s ease-out; }
 #turn:not([hidden]) { animation: banner-down .3s cubic-bezier(.2, .8, .3, 1); }
 #search:not([hidden]), #admin-pill:not([hidden]) { animation: fade-in .3s ease-out; }
-#photo-preview:not([hidden]) { animation: fade-in .3s ease-out; }
 .choice button { transition: transform .15s ease-out, background-color .2s, border-color .2s; }
 .type-grid button { transition: transform .15s ease-out, background-color .2s, border-color .2s; }
 .step:not([hidden]) { animation: slide-in .28s ease-out; }

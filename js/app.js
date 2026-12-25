@@ -49,6 +49,7 @@
     state.v = 3;
   }
   state.recent = state.recent || [];
+  for (const a of state.alerts) delete a.photo;   // reports no longer have photos
   state.cleared = state.cleared || [];   // access spots an admin has said are fine
   state.alerts = state.alerts.filter(a => TYPES[a.type]);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
@@ -108,9 +109,12 @@
   // Loading screen: the footpath draws in (and loops while we wait), then we fly down
   // from the sky to your live arrow.
   const loadStart = Date.now();
-  let loaded = false, landed = false;
-  function doneLoading() {
-    if (loaded) return; loaded = true;
+  let mapReady = false, started = false, loaded = false, landed = false;
+  function doneLoading() { mapReady = true; enter(); }
+  function begin() { started = true; $('start').hidden = true; enter(); }   // compass sorted out, see openCompass
+  function enter() {
+    if (!mapReady || !started || loaded) return;
+    loaded = true;
     setTimeout(() => { $('loading').classList.add('gone'); setTimeout(flyIn, 250); }, Math.max(0, 1500 - (Date.now() - loadStart)));
   }
   map.once('idle', doneLoading);
@@ -222,7 +226,6 @@
   function popupHtml(a) {
     return `<div class="pop">${bubble(a)}<div><b>${esc(label(a))}</b>
       ${a.note ? `<p>${esc(a.note)}</p>` : ''}
-      ${a.photo ? `<img class="photo" src="${esc(a.photo)}" alt="Photo of the ${esc(label(a).toLowerCase())}">` : ''}
       <small>Reported ${ago(a.created)}</small>
       ${responseButtons(a)}${adminBox(a)}</div></div>`;
   }
@@ -289,7 +292,7 @@
     $('admin-pill').hidden = !isAdmin() || !!nav;
     $('report-admin').hidden = !isAdmin();
     $('p-admin').checked = isAdmin(); $('p-spots').checked = state.profile.spots;
-    $('type-custom').hidden = !isAdmin(); $('spots-row').hidden = !isAdmin();
+    $('type-custom').hidden = !isAdmin(); $('spots-row').hidden = $('m-box').hidden = !isAdmin();
   }
   $('p-admin').addEventListener('change', e => {
     state.profile.admin = e.target.checked; save(); adminUi(); drawMap(); drawSpots(); loadSpots(); spotPop?.remove();
@@ -497,7 +500,24 @@
     if (!mustAsk() || compassWorks()) return;
     try { DeviceOrientationEvent.requestPermission().then(r => { answer = r; if (r === 'granted') listen(); }, () => {}); } catch (e) {}
   }
-  for (const ev of ['click', 'touchend']) document.addEventListener(ev, startCompass, true);
+  document.addEventListener('click', startCompass, true);
+  // When the app opens. An iPhone that already said yes needs nothing; otherwise the loading screen
+  // gets a Start button, because the phone only lets us ask from a tap.
+  function openCompass() {
+    if (!tapFirst) { listen(); return begin(); }
+    let waiting = true;
+    const showStart = () => { if (waiting) { waiting = false; $('start').hidden = false; } };
+    setTimeout(showStart, 800);
+    DeviceOrientationEvent.requestPermission().then(r => {
+      answer = r; if (r === 'granted') listen();
+      waiting = false; begin();
+    }, showStart);
+  }
+  $('start').addEventListener('click', () => {
+    $('start').disabled = true;
+    setTimeout(begin, 20000);   // never get stuck here
+    DeviceOrientationEvent.requestPermission().then(r => { answer = r; if (r === 'granted') listen(); }, () => {}).then(begin);
+  });
   // Phones can stop the sensors while the app is in the background.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (!tapFirst || answer === 'granted')) listen(); });
   // Locate button: if the compass still isn't working after a moment, say how to fix it.
@@ -505,7 +525,7 @@
     if (!tapFirst) return;
     setTimeout(() => {
       if (compassWorks()) return;
-      if (answer === 'denied') problem('The compass is turned off. Close this tab, open Heads Up! again, tap the map and choose Allow.');
+      if (answer === 'denied') problem('The compass is turned off. Close this tab, open Heads Up! again, tap Start and choose Allow.');
       else if (answer === 'granted') problem('No compass reading from your phone. Check Settings, Privacy & Security, Location Services, System Services, Compass Calibration is on.');
     }, 2500);
   }
@@ -897,7 +917,7 @@
   // ---------- Reporting ----------
   // draft: something was chosen and the sheet was closed without Cancel; it comes back as it was.
   // where: 'here' (your GPS position) or 'pick' (admin: a spot tapped on the map, pickAt).
-  let reporting = false, draft = false, picking = false, chosen = null, chosenSub = null, photo = null, where = 'here', pickAt = null, pickMarker = null;
+  let reporting = false, draft = false, picking = false, chosen = null, chosenSub = null, where = 'here', pickAt = null, pickMarker = null;
   $('type-grid').innerHTML = Object.entries(TYPES).map(([k, t]) => `<button data-type="${k}" id="type-${k}">${bubble({ type: k })}<span>${t.label}</span></button>`).join('');
   function canSend() { $('report-send').disabled = !chosen || (!!TYPES[chosen].subtypes && !chosenSub) || (chosen === 'custom' && !($('c-title').value.trim() && customModes().length)) || !(where === 'pick' ? pickAt : myPos); }
   $('type-grid').addEventListener('click', e => {
@@ -909,7 +929,6 @@
     $('sub-grid').innerHTML = subs ? Object.entries(subs).map(([k, st]) =>
       `<button data-sub="${k}" id="sub-${k}"><div class="bubble" style="--bg:${TYPES[chosen].bg}">${icon(st.icon)}</div><span>${st.label}</span></button>`).join('') : '';
     $('sub-step').hidden = !subs;
-    $('photo-step').hidden = !TYPES[chosen].photo;
     // Custom reports start off permanent and hidden from the map; untick to change.
     const custom = chosen === 'custom';
     $('custom-step').hidden = !custom; $('r-perm').checked = $('r-hide').checked = custom;
@@ -940,26 +959,11 @@
     resetReport(); startReport();
     placePick(p); $('type-custom').click(); $('c-title').value = title; setCustomIcon(pic); canSend();
   }
-  // Photos are shrunk to 800 px JPEG so they fit in the phone's storage.
-  $('report-photo').addEventListener('change', e => {
-    const f = e.target.files[0]; photo = null; $('photo-preview').hidden = true;
-    if (!f) return;
-    const img = new Image(), url = URL.createObjectURL(f);
-    img.onload = () => {
-      const k = Math.min(1, 800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      photo = c.toDataURL('image/jpeg', 0.7); URL.revokeObjectURL(url);
-      $('photo-preview').src = photo; $('photo-preview').hidden = false;
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); problem("Couldn't read that photo"); };
-    img.src = url;
-  });
   function resetReport() {
-    draft = false; chosen = null; chosenSub = null; photo = null; pickAt = null; where = 'here';
+    draft = false; chosen = null; chosenSub = null; pickAt = null; where = 'here';
     pickMarker?.remove(); pickMarker = null;
-    $('report-note').value = ''; $('report-photo').value = ''; $('photo-preview').hidden = true;
-    $('sub-step').hidden = true; $('photo-step').hidden = true; $('r-perm').checked = $('r-block').checked = $('r-hide').checked = false;
+    $('report-note').value = '';
+    $('sub-step').hidden = true; $('r-perm').checked = $('r-block').checked = $('r-hide').checked = false;
     $('custom-step').hidden = true; $('c-title').value = $('c-emoji').value = ''; $('c-range').value = '50'; setCustomIcon(CUSTOM_ICONS[0]);
     document.querySelectorAll('#c-modes input').forEach(x => (x.checked = true)); $('report-note').placeholder = NOTE_HINT;
     document.querySelectorAll('#type-grid button').forEach(x => x.classList.remove('on'));
@@ -1019,7 +1023,6 @@
     const p = where === 'pick' ? pickAt : myPos;
     if ($('report-send').disabled || !p) return;
     const f = { type: chosen, sub: chosenSub, note: $('report-note').value.trim().slice(0, 280) };
-    if (photo && TYPES[chosen].photo) f.photo = photo;
     if (isAdmin()) for (const [id, k] of [['r-perm', 'permanent'], ['r-block', 'block'], ['r-hide', 'hidden']]) if ($(id).checked) f[k] = true;
     if (chosen === 'custom') Object.assign(f, { title: $('c-title').value.trim().slice(0, 60), icon: customIcon, modes: customModes(), range: +$('c-range').value });
     const here = where === 'here';
@@ -1043,6 +1046,67 @@
     clearTimeout(successTimer);
     successTimer = setTimeout(() => { el.classList.add('out'); successTimer = setTimeout(() => { el.hidden = true; el.classList.remove('in', 'out'); }, 250); }, 1000);
   }
+
+  // ---------- Messages to everyone ----------
+  // They live in messages.json next to the app, so everyone gets them and only people who can change
+  // the GitHub repository can send them. Each: { id, kind, icon, title, text, until }.
+  const KINDS = { warning: '⚠️', info: '📣', fun: '🎉' };
+  const EDIT_URL = 'https://github.com/LoogaBooga/heads-up/edit/main/messages.json';
+  let sent = [], showing = null;
+  const current = list => list.filter(m => m && m.id && m.title && m.until > Date.now());
+  async function checkMessages() {
+    try {
+      const r = await fetch('messages.json?t=' + Math.floor(Date.now() / 60000), { cache: 'no-store' });
+      if (!r.ok) return;
+      const list = await r.json();
+      sent = Array.isArray(list) ? current(list) : [];
+    } catch (e) { return; }   // no connection: keep what we have
+    state.seen = (state.seen || []).slice(-100);
+    nextMessage(); drawSent();
+  }
+  function nextMessage() {
+    if (showing && !showing.preview && !sent.some(m => m.id === showing.id)) { showing = null; reveal($('message'), false); }   // taken down
+    if (showing) return;
+    // Warnings first.
+    const m = sent.filter(x => !(state.seen || []).includes(x.id)).sort((a, b) => (b.kind === 'warning') - (a.kind === 'warning'))[0];
+    if (m) showMessage(m);
+  }
+  function showMessage(m) {
+    showing = m;
+    $('message').className = KINDS[m.kind] ? m.kind : 'info';
+    $('message-pic').textContent = m.icon || KINDS[m.kind] || KINDS.info;
+    $('message-title').textContent = m.title; $('message-text').textContent = m.text || '';
+    reveal($('message'), true);
+  }
+  $('message-ok').addEventListener('click', () => {
+    if (!showing.preview) { state.seen.push(showing.id); save(); }
+    showing = null; reveal($('message'), false); setTimeout(nextMessage, 400);
+  });
+  setInterval(() => { if (!document.hidden) checkMessages(); }, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkMessages(); });
+
+  // Admin: write one, preview it, then paste it into GitHub.
+  const write = () => {
+    const title = $('m-title').value.trim(), kind = $('m-kind').value;
+    return title && { id: 'm' + Date.now().toString(36), kind, icon: $('m-icon').value.trim() || KINDS[kind], title, text: $('m-text').value.trim(), until: Date.now() + $('m-days').value * 864e5 };
+  };
+  function drawSent() {
+    $('m-sent').innerHTML = current(sent).map(m => `<li><span class="emo">${esc(m.icon)}</span><div><b>${esc(m.title)}</b><small>Until ${esc(new Date(m.until).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</small></div>
+      <button data-unsend="${esc(m.id)}">Take down</button></li>`).join('');
+    $('m-sent-head').hidden = !current(sent).length;
+  }
+  async function copyMessages(list) {
+    const text = JSON.stringify(list, null, 2) + '\n';
+    $('m-code').value = text; $('m-publish').hidden = false;
+    try { await navigator.clipboard.writeText(text); $('m-copied').textContent = 'Copied.'; }
+    catch (e) { $('m-copied').textContent = "Couldn't copy by itself. Copy the text below."; $('m-code').hidden = false; }
+    $('m-publish').scrollIntoView({ block: 'nearest' });
+  }
+  $('m-github').href = EDIT_URL;
+  $('m-title').addEventListener('input', () => { $('m-preview').disabled = $('m-send').disabled = !$('m-title').value.trim(); });
+  $('m-preview').addEventListener('click', () => { const m = write(); if (m) { showTab('map'); showMessage({ ...m, preview: true }); } });
+  $('m-send').addEventListener('click', () => { const m = write(); if (m) copyMessages([...current(sent), m]); });
+  $('m-sent').addEventListener('click', e => { const b = e.target.closest('[data-unsend]'); if (b) copyMessages(current(sent).filter(m => m.id !== b.dataset.unsend)); });
 
   // ---------- Tabs ----------
   let tab = 'map';
@@ -1154,7 +1218,7 @@
   $('q-go').innerHTML = icon('search'); $('btn-locate').innerHTML = icon('locate');
   setMode(state.profile.mode); setView(state.profile.view); setTheme(state.profile.theme); setNorth(state.profile.north); renderProfile(); adminUi();
   setVoice(state.profile.voice);
-  watchGps(); if (!tapFirst) listen();
+  watchGps(); openCompass(); checkMessages();
 
   // Hooks for automated tests.
   window.HeadsUp = { onPosition, state, planTo, respond, adminAction, get nav() { return nav; }, get myPos() { return myPos; }, get follow() { return follow; }, me, map };

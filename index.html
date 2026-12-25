@@ -33,6 +33,7 @@
     </svg>
     <b>Heads Up!</b>
     <span>Loading the map...</span>
+    <button id="start" hidden>Start</button>
   </div>
 
   <!-- Search -->
@@ -72,6 +73,9 @@
 
   <!-- Coming up to stairs, no footpath...: stays until you're past it -->
   <div id="spot-note" role="status" hidden><div id="spot-pic" class="bubble"></div><div><b id="spot-title"></b><span id="spot-why"></span></div></div>
+
+  <!-- Message from the admins to everyone -->
+  <div id="message" role="status" hidden><div id="message-pic"></div><div><b id="message-title"></b><span id="message-text"></span></div><button id="message-ok">OK</button></div>
 
   <!-- Something needs your attention: location off, no connection -->
   <div id="problem" role="alert" hidden></div>
@@ -140,11 +144,6 @@
     </div>
     <label for="report-note">Details (optional)</label>
     <textarea id="report-note" rows="2" placeholder="e.g. Lift to the car park, use the ramp at the other entrance"></textarea>
-    <div id="photo-step" class="step" hidden>
-      <label for="report-photo">Photo (optional)</label>
-      <input id="report-photo" type="file" accept="image/*">
-      <img id="photo-preview" hidden alt="Your photo of the hazard">
-    </div>
     <div class="row">
       <button id="report-cancel" class="ghost">Cancel</button>
       <button id="report-send" class="primary" disabled>Post report</button>
@@ -168,6 +167,27 @@
         <label class="check"><input type="checkbox" id="p-spots"> Show every access alert on the map</label>
         <p class="hint small"><i class="key sure"></i> Stairs, no footpath, unpaved, steep or gated. <i class="key maybe"></i> Maybe no footpath. Everyone gets these alerts automatically when they're close. Zoom in and tap one to block it, remove it or add your own words.</p>
       </div>
+      <details id="m-box">
+        <summary>Message everyone</summary>
+        <label for="m-kind">What kind?</label>
+        <select id="m-kind"><option value="warning">⚠️ Warning (heat, storms)</option><option value="info">📣 News</option><option value="fun">🎉 Celebration</option></select>
+        <label for="m-title">Title</label>
+        <input id="m-title" type="text" maxlength="60" placeholder="e.g. Extreme heat today">
+        <label for="m-text">Message (optional)</label>
+        <textarea id="m-text" rows="2" maxlength="240" placeholder="e.g. Carry water and stick to the shade."></textarea>
+        <label for="m-icon">Emoji (optional)</label>
+        <input id="m-icon" type="text" maxlength="8" placeholder="🥵 🌩️ 🎄">
+        <label for="m-days">Show it for</label>
+        <select id="m-days"><option value="0.5">12 hours</option><option value="1" selected>1 day</option><option value="3">3 days</option><option value="7">1 week</option></select>
+        <div class="row"><button id="m-preview" disabled>Preview</button><button id="m-send" disabled>Copy to send</button></div>
+        <div id="m-publish" hidden>
+          <p><b id="m-copied"></b> Now open GitHub, select everything in the box, paste over it and tap <b>Commit changes</b>.</p>
+          <textarea id="m-code" rows="5" readonly hidden aria-label="Text to paste"></textarea>
+          <a id="m-github" target="_blank" rel="noopener">Open GitHub</a>
+        </div>
+        <h4 id="m-sent-head" hidden>Showing now</h4>
+        <ul id="m-sent" class="list"></ul>
+      </details>
     </div>
 
     <h3>How do you get around?</h3>

@@ -9,18 +9,18 @@ Walking, bike and wheelchair GPS with community alerts.
 - **Opening**: an animated loading screen (the footpath draws in under the walker and loops while the map loads), then the map flies down from the sky to your live location arrow.
 - **Real GPS navigation**: type where you want to go (the search box cycles "Where to?" in 14 languages; tap it to see recent places), get a walking, bike or **wheelchair** route with turn-by-turn directions, spoken instructions, arrival time, re-routing and arrival detection. Routes avoid reported lifts out of order and blocked footpaths.
 - **GPS arrow** like a car sat-nav, in **3D tilted**, **flat 2D** or **street level** view (the button on the map, or Profile). Street level is the point-of-view one: the camera sits just behind you and looks up the street.
-- **Compass**: starts by itself when the app opens. iPhones only allow it after a tap, so there the first tap anywhere turns it on. A compass button shows while the map is turned; tap it to lock the map to north, tap again to unlock.
+- **Compass**: starts by itself when the app opens. iPhones only allow it after a tap, so there the loading screen has a Start button. A compass button shows while the map is turned; tap it to lock the map to north, tap again to unlock.
 - **Looking around**: touching the map pauses following and dragging lets go of it; the locate button brings you back.
 - **Map colours**: our own clean style with bold streets and grey footpaths that fade in as you zoom, in dark (default), light, or matching the phone.
 - **Five report types**, each with a matching cartoon icon:
-  1. **Hazard**: optional note and optional photo.
+  1. **Hazard**: optional note.
   2. **Lift out of order**
   3. **Footpath blocked**: a second step asks Hazard, Cars or Roadworks, saved as the sub-type and shown on the report.
   4. **Steep or uneven surface**: others only get **Not there**; never expires on its own.
   5. **Escalator out of order**
 - **Reports go exactly where you're standing** (your GPS position). Location must be on to report.
 - **Responses**: others can press **Still there** (from anywhere) or **Not there** (only within 50 m of the report). 3 different users pressing Not there removes it. Types 1, 2, 3 and 5 also expire if nobody presses Still there for 7 days. One response per user per report; you can't respond to your own.
-- **Each report stores**: type, sub-type, note, photo (hazard only), location, time reported, reporter ID, and the Still there / Not there counts.
+- **Each report stores**: type, sub-type, note, location, time reported, reporter ID, and the Still there / Not there counts.
 - **Warnings only on approach**: a report pops up once, when it's ahead of you and within 100 m. Its pin pulses softly while you're within 100 m.
 - **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
 - **Profile**: travel mode, map view, km travelled, routes finished, reports posted and checked, badges.
@@ -33,6 +33,7 @@ Walking, bike and wheelchair GPS with community alerts.
   - Delete reports, place them anywhere, make them permanent, block routes, hide them from the map.
   - **Custom reports**: your own title, description and picture (one of our icons or any emoji), who it's for, and how close someone must be. Hidden ones aren't on the map or in lists for users; they only pop up when someone is near.
   - **Every access alert on the map** (see below). Tap one to block that stretch for everyone, remove it if it's wrong, or write a custom report there.
+  - **Message everyone** (heat warning, Merry Christmas): write it in Profile, tap Copy to send, then paste it into `messages.json` on GitHub. Everyone sees it once, within a few minutes. Only people who can edit this repository can send one.
 
 **Admin mode is not secure yet.** There are no accounts, so anyone can switch it on, and blocks and custom reports only work on the phone that made them. Both need the shared backend (Roadmap 1).
 
@@ -69,6 +70,7 @@ GPS only works over `https://` (or localhost). The easiest way to try it on your
 |---|---|
 | `index.html` | Screen layout |
 | `css/style.css` | Look and feel |
+| `messages.json` | Messages showing to everyone (`[]` = none) |
 | `js/data.js` | The five report types, removal, expiry and 50 m rules, sample reports |
 | `js/icons.js` | The cartoon icon set used everywhere |
 | `icons/` | App icons for the home screen |
@@ -87,4 +89,4 @@ Map data © OpenStreetMap contributors.
 3. **Official data.** Pull in lift outages from transport operators, council roadworks feeds, and magpie maps where available.
 4. **Moderation.** Rate limits, reporting abuse, trust scores for reporters.
 5. **Native app.** Wrap with Capacitor (or rebuild in React Native) for App Store / Play Store, background location and push notifications.
-6. **Photos** on reports, and an accessible-facilities layer (toilets, ramps, lifts that *are* working).
+6. An accessible-facilities layer (toilets, ramps, lifts that *are* working).

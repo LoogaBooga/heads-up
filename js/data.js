@@ -4,14 +4,13 @@
 // icon: picture in the alert bubble (see icons.js).  bg: soft bubble colour.
 // modes: which travellers get warned about it.
 // barrier: true = can make a route impassable (routes try to avoid these).
-// photo: true = the reporter can attach a photo.
 // subtypes: a second step in the report picker; the choice is saved as the sub-type.
 // notThereOnly: other users only get "Not there" (no "Still there"), and it never expires
 //   on its own. Every other type gets "Still there"/"Not there" and expires after
 //   STALE_DAYS without a "Still there".
 const ALL = ['wheelchair', 'walk', 'bike'];
 const TYPES = {
-  hazard:    { label: 'Hazard',                  icon: 'hazard',    bg: '#fff0cc', modes: ALL, barrier: false, photo: true },
+  hazard:    { label: 'Hazard',                  icon: 'hazard',    bg: '#fff0cc', modes: ALL, barrier: false },
   lift:      { label: 'Lift out of order',       icon: 'lift',      bg: '#ffe1e1', modes: ALL, barrier: true },
   blocked:   { label: 'Footpath blocked',        icon: 'blocked',   bg: '#ffe1e1', modes: ALL, barrier: true,
                subtypes: { hazard: { label: 'Hazard', icon: 'hazard' }, cars: { label: 'Cars', icon: 'cars' }, roadworks: { label: 'Roadworks', icon: 'roadworks' } } },
