@@ -57,6 +57,7 @@
     <div id="turn-arrow" class="turn-arrow"></div>
     <div class="turn-text"><b id="turn-dist">0 m</b><span id="turn-text">Head off</span></div>
     <button id="btn-mute"></button>
+    <button id="btn-next" hidden></button>
   </div>
 
   <!-- Approach warning -->
@@ -103,7 +104,13 @@
   <!-- Route preview -->
   <section id="sheet-route" class="sheet" hidden>
     <h2 id="route-title">Route</h2>
+    <div class="choice two slim" id="route-by" hidden>
+      <button data-by="self" aria-pressed="true"></button>
+      <button data-by="transit" aria-pressed="false"></button>
+    </div>
     <p id="route-sum" class="hint"></p>
+    <ul id="trips" class="trips" hidden></ul>
+    <button id="trips-later" class="ghost wide" hidden>Later trips</button>
     <ul id="route-alerts" class="list"></ul>
     <div class="row">
       <button id="route-cancel" class="ghost">Cancel</button>
@@ -149,6 +156,31 @@
       <button id="report-cancel" class="ghost">Cancel</button>
       <button id="report-send" class="primary" disabled>Post report</button>
     </div>
+  </section>
+
+  <!-- Transport: stops near you, then a stop's departures, then every stop of one service -->
+  <section id="sheet-transit" class="sheet" hidden>
+    <div id="tr-stops">
+      <h2>Transport</h2>
+      <input id="tr-q" type="text" enterkeyhint="search" autocomplete="off" aria-label="Find a stop or station" placeholder="Find a stop or station">
+      <div class="chips" id="tr-kinds">
+        <button data-kind="" aria-pressed="true">All</button><button data-kind="train" aria-pressed="false">Train</button><button data-kind="bus" aria-pressed="false">Bus</button><button data-kind="tram" aria-pressed="false">Light rail</button><button data-kind="ferry" aria-pressed="false">Ferry</button>
+      </div>
+      <h3 id="tr-head">Near you</h3>
+      <ul id="tr-list" class="list"></ul>
+    </div>
+    <div id="tr-board" hidden>
+      <div class="page-head"><button data-back="stops" aria-label="Back to stops">‹</button><h2 id="tr-stop"></h2></div>
+      <ul id="tr-deps" class="list"></ul>
+      <button id="tr-more" class="ghost wide" hidden>Show more</button>
+      <button id="tr-goto" class="primary wide">Take me to this stop</button>
+    </div>
+    <div id="tr-trip" hidden>
+      <div class="page-head"><button data-back="board" aria-label="Back to departures">‹</button><h2 id="tr-name"></h2></div>
+      <button id="tr-map" class="ghost wide" hidden>Show the route on the map</button>
+      <ol id="tr-line" class="stops"></ol>
+    </div>
+    <p class="hint small credit"><i class="live-dot"></i> Live: the time is from the vehicle itself. Others are from the timetable. Timetables from <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a>.</p>
   </section>
 
   <!-- Alerts -->
@@ -206,30 +238,32 @@
     </div>
 
     <h3>Map colours</h3>
-    <div class="choice slim" id="themes">
+    <div class="choice two slim" id="themes">
       <button data-theme-set="dark">Dark</button>
       <button data-theme-set="light">Light</button>
-      <button data-theme-set="auto">Match phone</button>
     </div>
 
     <div class="big-stat"><span id="s-km">0.0</span> km travelled</div>
     <p class="hint small">Counted automatically while the app is open.</p>
     <div id="mode-bars" class="bars"></div>
     <div class="stats">
-      <div><b id="s-routes">0</b>routes finished</div>
       <div><b id="s-reports">0</b>reports posted</div>
       <div><b id="s-votes">0</b>reports checked</div>
     </div>
-    <h3>Badges</h3>
+    <button id="btn-badges" class="link-row" data-icon="trophy"><b>Achievements</b><small id="s-badges"></small><i aria-hidden="true">›</i></button>
+  </section>
+
+  <!-- Achievements -->
+  <section id="sheet-badges" class="sheet" hidden>
+    <div class="page-head"><button id="badges-back" aria-label="Back to profile">‹</button><h2>Achievements</h2></div>
+    <p id="badges-sum" class="hint"></p>
     <ul id="badges" class="badges"></ul>
-    <div class="row">
-      <button id="btn-reset" class="ghost danger">Reset all data</button>
-    </div>
   </section>
 </main>
 
 <nav id="tabs">
   <button id="tab-map" data-tab="map" data-icon="map" aria-current="page">Map</button>
+  <button id="tab-transit" data-tab="transit" data-icon="bus">Transport</button>
   <button id="tab-alerts" data-tab="alerts" data-icon="bell">Alerts</button>
   <button id="tab-profile" data-tab="profile" data-icon="face">Profile</button>
 </nav>
@@ -239,6 +273,7 @@
 <script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/geo.js"></script>
+<script src="js/transit.js"></script>
 <script src="js/mapstyle.js"></script>
 <script src="js/spots.js"></script>
 <script src="js/app.js"></script>

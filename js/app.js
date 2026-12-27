@@ -94,7 +94,9 @@
 
   // ---------- Map ----------
   const darkPhone = matchMedia('(prefers-color-scheme: dark)');
-  const theme = () => state.profile.theme === 'auto' ? (darkPhone.matches ? 'dark' : 'light') : state.profile.theme;
+  // Dark or light only. Anyone who had the old "Match phone" keeps what they were looking at.
+  if (!['dark', 'light'].includes(state.profile.theme)) state.profile.theme = darkPhone.matches ? 'dark' : 'light';
+  const theme = () => state.profile.theme;
   document.documentElement.dataset.theme = theme();
   const map = new maplibregl.Map({
     container: 'map', style: MapStyle.build(theme()),
@@ -133,12 +135,16 @@
   });
   const empty = { type: 'FeatureCollection', features: [] };
   map.on('style.load', () => {
-    for (const id of ['zones', 'route', 'spots', 'glow']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
+    for (const id of ['zones', 'legs', 'route', 'spots', 'glow']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
     map.addLayer({ id: 'zones-fill', type: 'fill', source: 'zones', paint: { 'fill-color': '#8b6cff', 'fill-opacity': 0.12 } });
     map.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#8b6cff', 'line-width': 2, 'line-dasharray': [2, 2] } });
     // The route goes over the streets and buildings (so it's never cut off) but under the names.
     const c = MapStyle.COLOURS[theme()], round = { 'line-cap': 'round', 'line-join': 'round' };
     const w = extra => ['interpolate', ['exponential', 2], ['zoom'], 12, 5 + extra, 17, 8 + extra, 21, 60 + extra * 5];
+    // Public transport trip: rides in the line's own colour, walks between them dotted.
+    map.addLayer({ id: 'legs-casing', type: 'line', source: 'legs', filter: ['!', ['get', 'walk']], layout: round, paint: { 'line-color': c.routeEdge, 'line-width': w(4) } }, 'border');
+    map.addLayer({ id: 'legs-ride', type: 'line', source: 'legs', filter: ['!', ['get', 'walk']], layout: round, paint: { 'line-color': ['get', 'colour'], 'line-width': w(0) } }, 'border');
+    map.addLayer({ id: 'legs-walk', type: 'line', source: 'legs', filter: ['get', 'walk'], layout: round, paint: { 'line-color': c.route, 'line-width': w(0), 'line-dasharray': [0.1, 1.8] } }, 'border');
     map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.routeEdge, 'line-width': w(4) } }, 'border');
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: round, paint: { 'line-color': c.route, 'line-width': w(0) } }, 'border');
     // Places that may be hard to get through. Solid red = the map data says so, dashed amber = our guess.
@@ -365,7 +371,16 @@
   // ---------- You: the GPS arrow ----------
   const meEl = document.createElement('div');
   meEl.className = 'me';
-  meEl.innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 4 40 42 24 34 8 42Z" fill="#0a5cff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
+  // A soft, puffy arrow: white rim, darker underside, shaded top and a shine down one side.
+  const ARROW = 'M24 11 35 35.5Q24 29.5 13 35.5Z';
+  meEl.innerHTML = `<svg viewBox="0 0 48 48"><defs>
+      <linearGradient id="me-top" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#6fd6ff"/><stop offset=".5" stop-color="#1c86ff"/><stop offset="1" stop-color="#0a4df0"/></linearGradient>
+      <filter id="me-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter></defs>
+    <g stroke-linejoin="round" stroke-linecap="round"><path d="${ARROW}" fill="#c9d8f5" stroke="#c9d8f5" stroke-width="14" transform="translate(0 1.6)"/>
+      <path d="${ARROW}" fill="#fff" stroke="#fff" stroke-width="14"/>
+      <path d="${ARROW}" fill="#0636b8" stroke="#0636b8" stroke-width="7.5" transform="translate(0 1.4)"/>
+      <path d="${ARROW}" fill="url(#me-top)" stroke="url(#me-top)" stroke-width="7"/>
+      <path d="M22.6 11.5 14.6 30" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3.4" filter="url(#me-soft)"/></g></svg>`;
   const me = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map', pitchAlignment: 'map' });
   let meShown = false, myPos = null, heading = null, course = null, speed = 0, lastFix = null, follow = false, compass = null;
   let lookedAround = false;   // you moved the map yourself while it was still flying in
@@ -562,8 +577,8 @@
     if (first && landed && !nav && !lookedAround) setFollow(true);   // location arrived after the fly-in: glide to it
     trackKm(p, accuracy, speed);
     if (nav) navUpdate(p);
-    checkAhead(p);
-    checkSpots(p); loadSpots();
+    // On a bus or train, what's on the footpath outside doesn't matter.
+    if (!onBoard()) { checkAhead(p); checkSpots(p); loadSpots(); }
     refreshNearButtons();
   }
 
@@ -600,7 +615,7 @@
       lastDist.set(a.id, d);
       if (busy || Date.now() - (warned.get(a.id) || 0) < 30 * 6e4) continue;   // not again for 30 min
       let ahead, dist = d;
-      const onRoute = nav?.plan.onRoute.get(a.id);
+      const onRoute = nav?.plan?.onRoute.get(a.id);
       if (a.range) ahead = d <= a.range;   // custom report: pops up anywhere this close
       else if (onRoute != null) {
         dist = Math.max(0, onRoute - r - nav.along);
@@ -649,7 +664,7 @@
     spotSaid.set(s.kind, Date.now());
   }
   // While navigating: does the route really go up or down these stairs? (null = we couldn't check)
-  const routeUses = s => !nav?.plan.checked ? null : nav.plan.stairs.some(q => metres(q, Geo.snap([s.line], q)) < 6);
+  const routeUses = s => !nav?.plan?.checked ? null : nav.plan.stairs.some(q => metres(q, Geo.snap([s.line], q)) < 6);
   const drawGlow = () => setData('glow', Spots.geojson(nearSpots.map(n => n.s)));
   setInterval(() => {
     if (!nearSpots.length || document.hidden || !map.getLayer('glow-line')) return;
@@ -705,13 +720,14 @@
   // Counted quietly whenever the app has your location. No trips to start or finish.
   let kmLast = null;
   function trackKm(p, accuracy, spd) {
+    if (onBoard()) { kmLast = null; return; }                  // the bus did the work
     if (accuracy > 35) return;                                 // poor GPS fixes don't count
     if (spd != null && spd > 9) { kmLast = null; return; }     // faster than a bike: probably in a car or train
     const step = kmLast ? metres(kmLast, p) : 0;
     if (!kmLast || step > 500) { kmLast = p; return; }
     if (step < 8) return;                                      // GPS jitter while standing still
     state.km[state.profile.mode] += step / 1000; kmLast = p;
-    if (Date.now() - (trackKm.saved || 0) > 15000) { trackKm.saved = Date.now(); save(); if (tab === 'profile') renderProfile(); }
+    if (Date.now() - (trackKm.saved || 0) > 15000) { trackKm.saved = Date.now(); save(); if (tab === 'profile' || tab === 'badges') renderProfile(); }
   }
 
   // ---------- Search ----------
@@ -720,15 +736,14 @@
   function showResults(list, note) {
     if (!list.length && !note) return reveal($('results'), false);   // keep the old rows while it slides away
     $('results').innerHTML = (note ? `<li class="note">${esc(note)}</li>` : '') + list.map((r, i) =>
-      `<li><button type="button" data-r="${i}"><b>${esc(r.name)}</b><span>${esc(r.detail)}</span></button></li>`).join('');
+      `<li><button type="button" data-r="${i}"><b>${esc(r.name)}</b><span>${esc([myPos && fmtDist(metres(myPos, [r.lat, r.lng])), r.detail].filter(Boolean).join(' · '))}</span></button></li>`).join('');
     reveal($('results'), true);
     showResults.list = list;
   }
   async function search(q, pressed) {
     const seq = ++searchSeq;
     let res = [];
-    try { res = await Geo.photon(q, near()); } catch (e) {}
-    if (!res.length && pressed) { try { res = await Geo.nominatim(q, near()); } catch (e) {} }
+    try { res = await Geo.search(q, near(), pressed); } catch (e) {}
     if (seq !== searchSeq) return;
     if (res.length) showResults(res);
     else showResults([], pressed ? "Couldn't find that. Try adding the suburb." : 'Press search to look it up');
@@ -747,7 +762,7 @@
       cycle();
     }, wi === 0 ? 6000 : 3000);
   })();
-  const showRecent = () => showResults(state.recent, state.recent.length ? 'Recent places' : null);
+  const showRecent = () => showResults([...state.recent].sort((a, b) => metres(near(), [a.lat, a.lng]) - metres(near(), [b.lat, b.lng])), state.recent.length ? 'Recent places' : null);
   $('q').addEventListener('focus', () => { if (!$('q').value.trim()) showRecent(); });
   // Tapping anywhere else (map, buttons) closes the list.
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#search')) { showResults([]); if (document.activeElement === $('q')) $('q').blur(); } });
@@ -771,7 +786,11 @@
 
   // ---------- Route preview ----------
   let plan = null, dest = null;
-  function drawRoute() { setData('route', plan ? lineFeature(plan.line) : empty); }
+  function drawRoute() {
+    const t = journey?.trip || (dest && by === 'transit' ? picked : null) || shownRun;
+    setData('legs', t ? { type: 'FeatureCollection', features: t.legs.map(l => ({ ...lineFeature(l.line), properties: { walk: !!l.walk, colour: l.bg || '' } })) } : empty);
+    setData('route', plan && (nav || by === 'self') ? lineFeature(plan.line) : empty);
+  }
 
   // Reported barriers to go around: the 40 closest to this trip (the service takes 50, and we keep room for stairs).
   function barriers(from, to, mode) {
@@ -791,8 +810,8 @@
     return '';
   }
   async function planTo(r, from) {
-    dest = r;
     if (nav) endNav();
+    dest = r; plan = null; resetTrips();
     showTab('map'); reveal($('sheet-route'), true);
     $('route-title').textContent = r.name;
     $('route-sum').textContent = 'Finding the best way...';
@@ -801,19 +820,35 @@
     const guess = !from;
     if (guess) from = near();
     const mode = state.profile.mode;
+    own.from = from; own.failed = false; own.mode = mode;
+    if (metres(from, [r.lat, r.lng]) > 600) findTrips(r, from, mode); else $('route-by').hidden = true;
     // Route around reported barriers that matter for how you travel.
     const avoid = barriers(from, [r.lat, r.lng], mode);
-    try { plan = await Geo.route(from, [r.lat, r.lng], mode, avoid, hardSpots(from, [r.lat, r.lng], mode)); }
-    catch (e) { plan = null; $('route-sum').textContent = "Couldn't reach the directions service. Check your connection and try again."; return; }
-    if (dest !== r) return;
-    plan.from = from;
-    markOnRoute(plan);
-    drawRoute();
-    const b = plan.line.reduce((bb, p) => bb.extend(ll(p)), new maplibregl.LngLatBounds(ll(plan.line[0]), ll(plan.line[0])));
+    let got = null;
+    try { got = await Geo.route(from, [r.lat, r.lng], mode, avoid, hardSpots(from, [r.lat, r.lng], mode)); } catch (e) {}
+    if (dest !== r || nav) return;
+    own.guess = guess; own.mode = mode; own.failed = !got;
+    if (got) { plan = got; plan.from = from; markOnRoute(plan); }
+    drawBy(); if (by === 'self') showSelf();
+  }
+  const own = {};   // about the walking, bike or wheelchair route
+  function fit(line) {
+    const b = line.reduce((bb, p) => bb.extend(ll(p)), new maplibregl.LngLatBounds(ll(line[0]), ll(line[0])));
     follow = false; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    map.fitBounds(b, { padding: { top: 90, bottom: $('sheet-route').offsetHeight + 30, left: 40, right: 40 }, pitch: 0, bearing: 0, maxZoom: 17 });
+    map.fitBounds(b, { padding: { top: 90, bottom: Math.min($('sheet-route').offsetHeight, map.getContainer().clientHeight * 0.55) + 30, left: 40, right: 40 }, pitch: 0, bearing: 0, maxZoom: 17 });
     setFollow(false);
-    const mins = Math.max(1, Math.round(plan.total / MODES[mode].speed / 60));
+  }
+  const selfMins = () => Math.max(1, Math.round(plan.total / MODES[own.mode].speed / 60));
+  function showSelf() {
+    const { guess, mode } = own;
+    $('route-alerts').hidden = false;
+    if (!plan) {
+      $('route-alerts').innerHTML = ''; $('route-go').disabled = true;
+      $('route-sum').textContent = own.failed ? "Couldn't reach the directions service. Check your connection and try again." : 'Finding the best way...';
+      return drawRoute();
+    }
+    drawRoute(); fit(plan.line);
+    const mins = selfMins();
     const notes = [], stop = whyNot(plan, mode);
     if (guess) notes.push('From the middle of the map, as your location is off');
     if (plan.paths != null) notes.push(`${Math.round(plan.paths * 100)}% on footpaths${mode === 'bike' ? ' and bike paths' : ''}`);
@@ -838,9 +873,9 @@
       if (n.dist <= 30 + (TYPES[a.type].radius || 0)) p.onRoute.set(a.id, n.along);
     }
   }
-  function cancelRoute() { plan = null; dest = null; drawRoute(); reveal($('sheet-route'), false); }
+  function cancelRoute() { plan = null; dest = null; resetTrips(); drawRoute(); reveal($('sheet-route'), false); }
   $('route-cancel').addEventListener('click', () => { cancelRoute(); if (myPos) setFollow(true); });
-  $('route-go').addEventListener('click', startNav);
+  $('route-go').addEventListener('click', () => by === 'transit' ? startJourney() : startNav());
 
   // ---------- Turn-by-turn ----------
   function setVoice(on) {
@@ -855,26 +890,32 @@
   function startNav() {
     if (!plan) return;
     startCompass(); watchGps();
-    nav = { plan, seg: 0, along: 0, off: 0, lastReroute: 0, spoke: new Set() };
-    reveal($('sheet-route'), false); $('search').hidden = true;
-    $('turn').hidden = false; $('navbar').hidden = false;
-    document.querySelector('.fabs').classList.add('up'); adminUi();
+    nav = { plan, to: dest, seg: 0, along: 0, off: 0, lastReroute: 0, spoke: new Set() };
+    navScreen();
     warned.clear(); lastDist.clear(); setFollow(true);
     const s0 = plan.steps[0];
     if (s0) { say(s0.say); nav.spoke.add(0); }
     if (myPos) navUpdate(myPos);
   }
+  const turnPic = svg => { $('turn-arrow').innerHTML = `<span>${svg}</span>`; };
+  function navScreen() {
+    reveal($('sheet-route'), false); $('search').hidden = true; $('btn-next').hidden = true;
+    $('turn').hidden = false; $('navbar').hidden = false;
+    document.querySelector('.fabs').classList.add('up'); adminUi();
+  }
   function navUpdate(p) {
+    if (nav.ride) return rideUpdate(p);
+    if (!nav.plan) return;   // still working out this part
     const P = nav.plan, n = Geo.nearest(P, p, nav.seg - 3);
     nav.seg = n.i; nav.along = n.along;
     // Off the route for a few fixes in a row: find a new way.
     if (n.dist > 35) { if (++nav.off >= 3 && Date.now() - nav.lastReroute > 15000) reroute(p); } else nav.off = 0;
     const left = P.total - n.along;
-    if (left < 15 || (dest && metres(p, [dest.lat, dest.lng]) < 20)) return arrive();
+    if (left < 15 || metres(p, [nav.to.lat, nav.to.lng]) < 20) return journey ? nextLeg() : arrive();
     let k = P.steps.findIndex(s => s.along > n.along + 3);
     if (k < 0) k = P.steps.length - 1;
     const s = P.steps[k], d = Math.max(0, s.along - n.along);
-    $('turn-arrow').innerHTML = ICON.turn(s.arrow);
+    turnPic(ICON.turn(s.arrow));
     $('turn-dist').textContent = fmtDist(d);
     $('turn-text').textContent = s.text;
     const announceAt = state.profile.mode === 'bike' ? 120 : 50;
@@ -882,16 +923,16 @@
     const secs = left / MODES[state.profile.mode].speed;
     $('nav-left').textContent = fmtDist(left);
     $('nav-min').textContent = Math.max(1, Math.round(secs / 60)) + ' min';
-    $('nav-eta').textContent = new Date(Date.now() + secs * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('nav-eta').textContent = clock(Date.now() + secs * 1000);
+    if (journey) journeyBar();
   }
   async function reroute(p) {
     nav.lastReroute = Date.now(); nav.off = 0;
     $('turn-text').textContent = 'Finding a new way...'; say('Re-routing');
-    const mode = state.profile.mode;
-    const avoid = barriers(p, [dest.lat, dest.lng], mode);
+    const mode = state.profile.mode, on = nav, to = [nav.to.lat, nav.to.lng];
     try {
-      const np = await Geo.route(p, [dest.lat, dest.lng], mode, avoid, hardSpots(p, [dest.lat, dest.lng], mode));
-      if (!nav) return;
+      const np = await Geo.route(p, to, mode, barriers(p, to, mode), hardSpots(p, to, mode));
+      if (nav !== on) return;
       if (whyNot(np, mode)) { problem('No step-free way from here. Head back to your route.'); say('No step-free way from here. Head back to your route.'); return; }
       markOnRoute(np); plan = np; nav.plan = np; nav.seg = 0; nav.spoke = new Set(); drawRoute();
     } catch (e) { problem("Couldn't get new directions. Keep going or try again."); }
@@ -904,7 +945,7 @@
     showSuccess("You've arrived!");
   }
   function endNav() {
-    nav = null; plan = null;
+    nav = null; plan = null; dest = null; journey = null; resetTrips(); $('btn-next').hidden = true;
     $('turn').hidden = true; $('navbar').hidden = true; $('search').hidden = false;
     document.querySelector('.fabs').classList.remove('up'); adminUi();
     $('q').value = ''; $('q-ph').hidden = false;
@@ -913,6 +954,287 @@
     map.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 800 });
   }
   $('nav-end').addEventListener('click', endNav);
+
+  // ---------- Public transport trips ----------
+  // The route sheet offers two ways: by yourself, or by public transport. picked: the chosen trip.
+  let by = 'self', trips = [], picked = null, tripsLater = null, tripsState = '', journey = null, shownRun = null;
+  const clock = (t, tz) => { const o = { hour: 'numeric', minute: '2-digit' }; try { return new Date(t).toLocaleTimeString([], { ...o, timeZone: tz }); } catch (e) { return new Date(t).toLocaleTimeString([], o); } };
+  const minsTo = t => Math.round((t - Date.now()) / 6e4);
+  const inMins = t => { const m = minsTo(t); return m <= 0 ? 'Now' : m >= 1440 ? new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : m < 60 ? m + ' min' : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  const lasts = m => m < 60 ? m + ' min' : `${Math.floor(m / 60)} h ${m % 60} min`;
+  const chip = l => `<span class="line" style="background:${l.bg};color:${l.ink}">${esc(l.name)}</span>`;
+  const LIVE = '<i class="live-dot" role="img" aria-label="Live"></i>';
+  // "On time", "3 min late" when we have live times; "Timetable" when we don't.
+  const lateness = (live, time, planned) => {
+    if (!live) return 'Timetable';
+    const d = Math.round((time - planned) / 6e4);
+    return d > 0 ? `${d} min late` : d < 0 ? `${-d} min early` : 'On time';
+  };
+  const where2 = s => s.platform ? ` · ${/^\d+[A-Za-z]?$/.test(s.platform) ? 'Platform ' : ''}${esc(s.platform)}` : '';
+
+  function resetTrips() {
+    by = 'self'; trips = []; picked = null; tripsLater = null; tripsState = ''; shownRun = null;
+    $('trips').hidden = $('trips-later').hidden = $('route-by').hidden = true;
+  }
+  async function findTrips(r, from, mode, later) {
+    if (!later) tripsState = 'busy';
+    $('route-by').hidden = false; drawBy();
+    try {
+      const d = await Transit.plan(from, [r.lat, r.lng], mode, later);
+      if (dest !== r || nav) return;
+      trips = trips.concat(d.trips).sort((a, b) => a.start - b.start); tripsLater = d.later; tripsState = trips.length ? 'ok' : 'none';
+    } catch (e) {
+      if (dest !== r || nav) return;
+      if (!trips.length) tripsState = 'failed';
+    }
+    drawBy();
+    if (by === 'transit') { if (picked) drawTrips(); else pickTrip(trips.find(t => !isCancelled(t))); }
+  }
+  const isCancelled = t => t.legs.some(l => l.cancelled);
+  // The two buttons, each with how long it takes.
+  function drawBy() {
+    const mode = MODES[state.profile.mode], best = trips.filter(t => !isCancelled(t)).sort((a, b) => a.end - b.end)[0];
+    const [mine, theirs] = $('route-by').children;
+    mine.innerHTML = `${icon(mode.icon)}<b>${plan ? lasts(selfMins()) : own.failed ? 'No route' : '...'}</b><small>${mode.label}</small>`;
+    theirs.innerHTML = `${icon(best?.legs.find(l => !l.walk).kind === 'train' ? 'train' : 'bus')}<b>${best ? lasts(Math.max(1, minsTo(best.end))) : tripsState === 'busy' ? '...' : 'No trips'}</b><small>Transport</small>`;
+    for (const b of $('route-by').children) b.setAttribute('aria-pressed', b.dataset.by === by);
+  }
+  $('route-by').addEventListener('click', e => {
+    const b = e.target.closest('[data-by]'); if (!b || b.dataset.by === by) return;
+    by = b.dataset.by; drawBy();
+    $('trips').hidden = $('trips-later').hidden = by !== 'transit';
+    if (by === 'self') return showSelf();
+    $('route-alerts').hidden = true; $('route-go').disabled = true;
+    pickTrip(picked || trips.find(t => !isCancelled(t)));
+  });
+  $('trips-later').addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking...';
+    await findTrips(dest, own.from, state.profile.mode, tripsLater);
+    b.disabled = false; b.textContent = 'Later trips';
+  });
+
+  function pickTrip(t) {
+    picked = t || null; drawTrips(); drawRoute();
+    if (!t) return;
+    fit(t.legs.flatMap(l => l.line));
+    checkWalks(t);
+  }
+  function drawTrips() {
+    $('trips-later').hidden = !tripsLater || !trips.length;
+    $('trips').innerHTML = trips.map((t, i) => {
+      const rides = t.legs.filter(l => !l.walk), first = rides[0], open = t === picked;
+      return `<li class="${open ? 'on' : ''}"><button data-trip="${i}" aria-expanded="${open}">
+        <span class="lines">${rides.map(l => icon(ICON.has(l.kind) ? l.kind : 'bus') + chip(l)).join('<i>›</i>')}</span><b>${lasts(Math.max(1, Math.round((t.end - t.start) / 6e4)))}</b>
+        <small>${clock(t.start, first.from.tz)} to ${clock(t.end, first.from.tz)}${isCancelled(t) ? ' · <em>Cancelled</em>' : first.live ? ` · ${LIVE} ${lateness(true, first.from.leave, first.from.plannedLeave)}` : ' · Timetable'}</small></button>
+        ${open ? `<ol class="legs">${t.legs.map(legRow).join('')}</ol>` : ''}</li>`;
+    }).join('');
+    const ok = picked && !isCancelled(picked), wc = state.profile.mode === 'wheelchair';
+    const sum = { busy: 'Looking up buses and trains...', none: 'No public transport trips found for this one.', failed: "Couldn't load timetables. Check your connection and try again." }[tripsState];
+    const unsure = wc && picked && picked.legs.some(l => !l.walk && !l.step);
+    $('route-sum').textContent = sum || (!ok ? 'This trip is cancelled. Pick another one.' : picked.stop || (picked.checking ? 'Checking for stairs on the way...' : wc ? `${unsure ? "Wheelchair access isn't confirmed for every service on this trip, so check with the operator. " : ''}We can't check lifts or ramps inside stations.` : `${minsTo(picked.start) < 3 ? 'Leave now' : 'Leave at ' + clock(picked.start, picked.legs.find(l => !l.walk).from.tz)}. Tap a trip to see it.`));
+    $('route-go').disabled = !ok || !!picked.stop || !!picked.checking;
+  }
+  function legRow(l) {
+    if (l.walk) return l.metres < 30 ? '' : `<li>${icon(MODES[state.profile.mode].icon)}<div>${fmtDist(l.metres)} to ${esc(l.to.name === 'END' ? dest?.name : l.to.name)}</div></li>`;
+    return `<li>${icon(ICON.has(l.kind) ? l.kind : 'bus')}<div><b>${chip(l)} ${esc(l.towards)}</b><span>${clock(l.from.leave || l.start, l.from.tz)} ${esc(l.from.name)}${where2(l.from)}</span>
+      <span>${clock(l.to.arrive || l.end, l.to.tz)} ${esc(l.to.name)} · ${l.stops.length - 1} stop${l.stops.length > 2 ? 's' : ''}</span>
+      <small>${l.cancelled ? '<em>Cancelled</em>' : (l.live ? LIVE + ' ' : '') + lateness(l.live, l.from.leave, l.from.plannedLeave)}${l.step ? ' · Wheelchair accessible' : state.profile.mode === 'wheelchair' ? ' · <em>Wheelchair access not confirmed</em>' : ''}</small>
+      ${l.alerts.slice(0, 2).map(a => `<small class="note">${esc(a)}</small>`).join('')}</div></li>`;
+  }
+  $('trips').addEventListener('click', e => { const b = e.target.closest('[data-trip]'); if (b) pickTrip(trips[+b.dataset.trip]); });
+
+  // The parts you do yourself: to the first stop, between stops that aren't next to each other, and from
+  // the last one. Changing platforms at the same station isn't one of them.
+  const inStation = (t, i) => i > 0 && i < t.legs.length - 1 && t.legs[i].metres < 250;
+  const legEnds = (t, i) => { const l = t.legs[i], last = i === t.legs.length - 1; return [[l.from.lat, l.from.lng], last && dest ? { lat: dest.lat, lng: dest.lng, name: dest.name } : l.to]; };
+  // Wheelchairs and bikes: check those parts for stairs before offering the trip, same as any other route.
+  async function checkWalks(t) {
+    const mode = state.profile.mode;
+    if (mode === 'walk' || t.checkedFor === mode) return;
+    t.checking = true; t.stop = ''; t.walks = {}; drawTrips();
+    await Promise.all(t.legs.map(async (l, i) => {
+      if (!l.walk || l.metres < 30 || inStation(t, i)) return;
+      const [a, to] = legEnds(t, i), b = [to.lat, to.lng];
+      try { const p = await Geo.route(a, b, mode, barriers(a, b, mode), hardSpots(a, b, mode)); t.walks[i] = p; if (whyNot(p, mode)) t.stop = whyNot(p, mode); }
+      catch (e) { t.stop = "Couldn't check the way to the stop. Check your connection and try again."; }
+    }));
+    t.checking = false; if (!t.stop) t.checkedFor = mode;
+    if (picked === t && !nav) drawTrips();
+  }
+
+  // Being guided on a trip: one leg at a time. Your own legs use the usual turn-by-turn; rides show when to
+  // get on and off. The button moves on by hand, because GPS doesn't reach into tunnels.
+  const onBoard = () => nav?.ride?.stage === 'ride';
+  function startJourney() {
+    if (!picked) return;
+    startCompass(); watchGps();
+    journey = { trip: picked, i: -1 };
+    nav = { plan: null }; plan = null; warned.clear(); lastDist.clear();
+    navScreen(); nextLeg(); setFollow(true);
+  }
+  async function nextLeg() {
+    const j = journey, t = j.trip, i = ++j.i, l = t.legs[i], mode = state.profile.mode;
+    if (!l) return arrive();
+    if (!l.walk) return startRide(l);
+    if (l.metres < 30 || inStation(t, i)) return nextLeg();
+    const to = legEnds(t, i)[1], b = [to.lat, to.lng], on = nav = { plan: null, to };
+    plan = null; $('btn-next').hidden = false; $('btn-next').textContent = "I'm there";
+    turnPic(icon(MODES[mode].icon)); $('turn-dist').textContent = fmtDist(l.metres); $('turn-text').textContent = 'Go to ' + to.name;
+    journeyBar(); drawRoute();
+    const from = myPos || [l.from.lat, l.from.lng], ready = t.walks?.[i];
+    let p = ready && metres(from, ready.line[0]) < 40 ? ready : null;
+    if (!p) try { p = await Geo.route(from, b, mode, barriers(from, b, mode), hardSpots(from, b, mode)); } catch (e) {}
+    if (nav !== on) return;
+    const no = p ? whyNot(p, mode) : "Couldn't get directions for this part. Follow the line on the map.";
+    if (no) { $('turn-text').textContent = no; return say(no); }
+    markOnRoute(p); plan = p;
+    nav = { plan: p, to, seg: 0, along: 0, off: 0, lastReroute: 0, spoke: new Set() };
+    drawRoute(); say(`Go to ${to.name}.`);
+    if (myPos) navUpdate(myPos);
+  }
+  function startRide(l) {
+    const path = Geo.prepare({ line: l.line, steps: [] });
+    let last = 0;   // where each stop is along the line, always further on than the one before
+    const along = l.stops.map(s => (last = Math.max(last, Geo.nearest(path, [s.lat, s.lng], 0).along)));
+    plan = null; nav = { ride: { l, path, along, stage: 'wait', said: new Set(), closest: Infinity } };
+    drawRoute(); drawRide(); say(`Catch the ${l.name} ${Transit.KINDS[l.kind].label.toLowerCase()} towards ${l.towards}, at ${clock(l.from.leave, l.from.tz)}.`);
+    freshen(); if (myPos) rideUpdate(myPos);
+  }
+  function board() { const r = nav.ride; r.stage = 'ride'; reveal($('spot-note'), false); nearSpots = []; drawGlow(); say(`Get off at ${r.l.to.name}.`); drawRide(); }
+  function rideUpdate(p) {
+    const r = nav.ride, l = r.l, n = Geo.nearest(r.path, p), once = (k, words) => { if (!r.said.has(k)) { r.said.add(k); say(words); try { navigator.vibrate?.([120, 80, 120]); } catch (e) {} } };
+    // On board: moving faster than walking, along the line, away from the stop.
+    if (r.stage === 'wait' && speed > 3.5 && n.dist < 120 && n.along > r.along[0] + 150 && metres(p, [l.from.lat, l.from.lng]) > 150) board();
+    if (r.stage !== 'ride') return;
+    r.along0 = n.dist < 300 ? n.along : r.along0;
+    const d = metres(p, [l.to.lat, l.to.lng]); r.closest = Math.min(r.closest, d);
+    r.left = r.along.filter((a, i) => i && a > (r.along0 ?? 0) + 40).length;
+    if (r.left <= 1 && r.along0 != null) once('next', `Get off at the next stop, ${l.to.name}.`);
+    if (d < 200) once('here', 'This is your stop. Get off here.');
+    drawRide();
+    if (d < 100 && speed < 2) return nextLeg();
+    if (r.closest < 200 && d > 600 && !r.said.has('missed')) { once('missed', `You may have missed your stop, ${l.to.name}.`); problem('You may have missed your stop. Get off at the next one, tap End and search again.'); }
+  }
+  function drawRide() {
+    const r = nav?.ride; if (!r) return;
+    const { l } = r, waiting = r.stage === 'wait', gone = waiting && minsTo(l.from.leave) < -2;
+    turnPic(icon(ICON.has(l.kind) ? l.kind : 'bus'));
+    $('turn-dist').textContent = l.cancelled ? 'Cancelled' : waiting ? (gone ? 'Gone?' : inMins(l.from.leave)) : r.left > 1 ? r.left + ' stops' : r.left != null ? 'Next stop' : 'On board';
+    $('turn-text').innerHTML = l.cancelled ? 'This service is cancelled. Tap End and search again.' : gone ? 'It should have left. Tap End and search again if you missed it.'
+      : waiting ? `${chip(l)} ${esc(l.towards)}<small>${clock(l.from.leave, l.from.tz)} from ${esc(l.from.name)}${where2(l.from)} · ${lateness(l.live, l.from.leave, l.from.plannedLeave)}</small>`
+      : `Get off at ${esc(l.to.name)}<small>${clock(l.to.arrive || l.end, l.to.tz)} · ${lateness(l.live, l.to.arrive, l.to.plannedArrive)}</small>`;
+    $('btn-next').hidden = false; $('btn-next').textContent = waiting ? "I'm on board" : "I'm off";
+    journeyBar();
+  }
+  // Arrival for the whole trip, moved along if the ride you're on is late.
+  function journeyBar() {
+    const t = journey.trip, l = t.legs[t.legs.length - 1], ride = nav?.ride?.l, rest = t.legs.slice(journey.i + 1);
+    const end = ride && !rest.some(x => !x.walk) ? Math.max(ride.to.arrive || ride.end, 0) + rest.reduce((s, x) => s + x.end - x.start, 0) : Math.max(l.end, t.end);
+    $('nav-eta').textContent = clock(end, t.legs.find(x => !x.walk).from.tz); const m = Math.max(1, minsTo(end)); $('nav-min').textContent = m < 100 ? m + ' min' : `${Math.floor(m / 60)}h ${m % 60}m`;
+    if (nav?.ride) $('nav-left').textContent = fmtDist(Math.max(0, nav.ride.path.total - (nav.ride.stage === 'ride' ? nav.ride.along0 ?? 0 : 0)));
+    else if (!nav?.plan) $('nav-left').textContent = fmtDist(t.legs[journey.i].metres || 0);
+  }
+  $('btn-next').addEventListener('click', () => { if (!journey) return; if (nav.ride?.stage === 'wait') board(); else nextLeg(); });
+  // Live times for the ride you're waiting for or on.
+  async function freshen() {
+    const on = nav, l = on?.ride?.l; if (!l?.tripId) return;
+    const was = l.cancelled;
+    try { await Transit.refresh(l); } catch (e) { return; }   // keep the times we have
+    if (nav !== on) return;
+    if (l.cancelled && !was) { say('Your service has been cancelled.'); problem('Your service has been cancelled. Tap End and search again.'); }
+    drawRide();
+  }
+
+  // ---------- Transport tab ----------
+  let trPage = 'stops', trKind = '', trList = [], trStop = null, trDeps = [], trCount = 20, trRun = null, trSeq = 0, trOpen = 0, trTimer;
+  const rowIcon = kinds => `<div class="bubble" style="--bg:#eef2fb">${icon(['train', 'tram', 'ferry', 'bus'].find(k => kinds.includes(k)) || 'bus')}</div>`;
+  const trNote = (id, text) => { $(id).innerHTML = `<li class="empty">${esc(text)}</li>`; };
+  function trShow(page) {
+    trPage = page;
+    for (const [k, id] of [['stops', 'tr-stops'], ['board', 'tr-board'], ['trip', 'tr-trip']]) $(id).hidden = k !== page;
+    $('sheet-transit').scrollTop = 0;
+  }
+  function openTransit() {
+    if (trPage === 'stops') { if (!$('tr-q').value.trim()) loadStops(); } else if (trPage === 'board') loadBoard();
+  }
+  async function loadStops() {
+    const q = $('tr-q').value.trim(), seq = ++trSeq, p = near();
+    $('tr-head').textContent = q ? 'Stops and stations' : myPos ? 'Near you' : 'Near the middle of the map';
+    if (!trList.length || q) trNote('tr-list', 'Looking...');
+    let list;
+    try {
+      list = q ? await Transit.find(q, p) : await Transit.nearby(p);
+      if (!q && !list.length) list = await Transit.nearby(p, 4000);
+    } catch (e) { if (seq === trSeq) { trList = []; trNote('tr-list', "Couldn't load stops. Check your connection and try again."); } return; }
+    if (seq !== trSeq) return;
+    trList = list; drawStops();
+  }
+  function drawStops() {
+    const rows = trList.map((s, i) => [s, i]).filter(([s]) => !trKind || s.kinds.includes(trKind)).slice(0, 25);
+    if (!rows.length) return trNote('tr-list', $('tr-q').value.trim() ? 'No stops found. Try another name.' : 'No stops close by. Search for one above.');
+    $('tr-list').innerHTML = rows.map(([s, i]) => `<li><button class="row-btn" data-stop="${i}">${rowIcon(s.kinds)}<div><b>${esc(s.name)}</b><small>${fmtDist(s.away)} away${s.kinds.length ? ' · ' + s.kinds.map(k => Transit.KINDS[k].label).join(', ') : ''}</small></div></button></li>`).join('');
+  }
+  $('tr-q').addEventListener('input', () => { clearTimeout(trTimer); trSeq++; const n = $('tr-q').value.trim().length; if (n === 0 || n > 2) trTimer = setTimeout(loadStops, 450); });
+  $('tr-kinds').addEventListener('click', e => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    trKind = b.dataset.kind; for (const x of $('tr-kinds').children) x.setAttribute('aria-pressed', x === b);
+    if (trList.length) drawStops();
+  });
+  $('tr-list').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) openStop(trList[+b.dataset.stop]); });
+  function openStop(s) { trStop = s; trDeps = []; trCount = 20; $('tr-stop').textContent = s.name; trShow('board'); trNote('tr-deps', 'Loading times...'); $('tr-more').hidden = true; loadBoard(); }
+  async function loadBoard() {
+    const s = trStop, n = trCount;
+    let list;
+    try { list = await Transit.departures(s.id, n); }
+    catch (e) { if (trStop === s && !trDeps.length) trNote('tr-deps', "Couldn't load times. Check your connection and try again."); return; }
+    if (trStop !== s || n !== trCount) return;
+    trDeps = list; drawBoard();
+    $('tr-more').hidden = !list.length || trCount >= 100;
+  }
+  function drawBoard() {
+    if (!trDeps.length) return trNote('tr-deps', 'Nothing leaving soon.');
+    $('tr-deps').innerHTML = trDeps.map((d, i) => `<li class="${d.cancelled ? 'off' : ''}"><button class="row-btn dep" data-dep="${i}">${chip(d)}<div><b>${esc(d.to)}</b>
+      <small>${d.cancelled ? '<em>Cancelled</em>' : (d.live ? LIVE + ' ' : '') + lateness(d.live, d.time, d.planned)}${where2(d)}${d.step && !d.cancelled ? ' · Wheelchair accessible' : ''}</small></div>
+      <div class="when"><b>${d.cancelled ? '' : inMins(d.time)}</b><small>${clock(d.time, d.tz)}</small></div></button></li>`).join('');
+  }
+  $('tr-more').addEventListener('click', () => { trCount += 20; loadBoard(); });
+  $('tr-goto').addEventListener('click', () => { const s = trStop; planTo({ name: s.name, detail: '', lat: s.lat, lng: s.lng }); });
+  $('tr-deps').addEventListener('click', async e => {
+    const b = e.target.closest('[data-dep]'); if (!b) return;
+    const d = trDeps[+b.dataset.dep], seq = ++trOpen; trRun = null;
+    $('tr-name').innerHTML = `${chip(d)} ${esc(d.to)}`; $('tr-map').hidden = true; trShow('trip'); trNote('tr-line', 'Loading stops...');
+    let run;
+    try { run = await Transit.trip(d.tripId); } catch (err) { if (seq === trOpen) trNote('tr-line', "Couldn't load this one. Go back and try again."); return; }
+    if (seq !== trOpen) return;
+    trRun = run; $('tr-map').hidden = false;
+    const here = run.stops.reduce((best, s, i) => metres([s.lat, s.lng], at(trStop)) < metres(at(run.stops[best]), at(trStop)) ? i : best, 0);
+    $('tr-line').style.setProperty('--line', run.bg);
+    $('tr-line').innerHTML = run.stops.map((s, i) => `<li class="${i < here ? 'past' : i === here ? 'here' : ''}"><b>${esc(s.name)}</b><span>${s.cancelled ? '<em>Skipped</em>' : clock(s.leave || s.arrive, s.tz)}</span></li>`).join('');
+    $('tr-line').children[Math.max(0, here - 1)]?.scrollIntoView({ block: 'nearest' });
+  });
+  $('tr-map').addEventListener('click', () => {
+    const run = trRun; if (!run) return;
+    if (nav) return problem('End your directions first to look at another route');
+    cancelRoute(); shownRun = { legs: [run] }; showTab('map'); drawRoute(); fit(run.line);
+  });
+  $('sheet-transit').addEventListener('click', e => { const b = e.target.closest('[data-back]'); if (b) { trShow(b.dataset.back); openTransit(); } });
+  // Tap a bus stop or station on the map to see its times.
+  async function tapStop(e) {
+    const { x, y } = e.point, r = 14;
+    if (!map.getLayer('poi')) return;
+    const f = map.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: ['poi'] }).find(f => ['bus', 'railway', 'ferry'].includes(f.properties.class));
+    if (!f || f.geometry.type !== 'Point') return;
+    const p = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+    try { const [s] = await Transit.nearby(p, 250); if (s) { openStop(s); showTab('transit'); } else problem('No timetable for this stop'); }
+    catch (err) { problem("Couldn't load times. Check your connection and try again."); }
+  }
+  // Keep times fresh while they're on screen.
+  setInterval(() => {
+    if (document.hidden) return;
+    if (tab === 'transit' && trPage === 'board') loadBoard();
+    if (nav?.ride) freshen();
+  }, 30000);
+  setInterval(() => { if (nav?.ride) drawRide(); if (tab === 'transit' && trPage === 'board' && trDeps.length) drawBoard(); }, 10000);
 
   // ---------- Reporting ----------
   // draft: something was chosen and the sheet was closed without Cancel; it comes back as it was.
@@ -1017,7 +1339,9 @@
     if (picking) return placePick([e.lngLat.lat, e.lngLat.lng]);
     if (reporting) endReport(true);
     if (tab !== 'map') return showTab('map');
-    if (!nav) openSpot(e);
+    if (nav || openSpot(e)) return;
+    if (shownRun) { shownRun = null; drawRoute(); return; }
+    tapStop(e);
   });
   $('report-send').addEventListener('click', () => {
     const p = where === 'pick' ? pickAt : myPos;
@@ -1150,10 +1474,13 @@
     if (reporting) endReport(true);
     stopPick();
     tab = name;
-    document.querySelectorAll('#tabs button').forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === name));
+    document.querySelectorAll('#tabs button').forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === (name === 'badges' ? 'profile' : name)));
     reveal($('sheet-alerts'), name === 'alerts');
     reveal($('sheet-profile'), name === 'profile');
-    if (name !== 'map') reveal($('sheet-route'), false); else if (plan && !nav) reveal($('sheet-route'), true);
+    reveal($('sheet-badges'), name === 'badges');
+    reveal($('sheet-transit'), name === 'transit');
+    if (name === 'transit') openTransit();
+    if (name !== 'map') reveal($('sheet-route'), false); else if (dest && !nav) reveal($('sheet-route'), true);
     if (name === 'alerts') renderAlerts();
     if (name === 'profile') renderProfile();
   }
@@ -1201,7 +1528,7 @@
     setView(v);
     if (tab !== 'map') showTab('map');
     if (v === 'pov' && !myPos) problem('Turn on location to use the street view');
-    if (plan && !nav) return;              // looking over a route: use it once you start
+    if (dest && !nav) return;              // looking over a route: use it once you start
     if (myPos && (follow || v === 'pov')) setFollow(true);
     else map.easeTo({ pitch: v === '2d' ? 0 : 60, duration: reduced() ? 0 : 500 });
   }
@@ -1216,37 +1543,33 @@
     if (theme() !== before) map.setStyle(MapStyle.build(theme()), { diff: false });
   }
   document.querySelectorAll('#themes button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
-  darkPhone.addEventListener?.('change', () => {
-    if (state.profile.theme !== 'auto') return;
-    document.documentElement.dataset.theme = theme(); map.setStyle(MapStyle.build(theme()), { diff: false });
-  });
 
   function renderProfile() {
     const p = state.profile, by = state.km;
     const total = Object.values(by).reduce((s, k) => s + k, 0);
     const max = Math.max(...Object.values(by), 0.001), checked = p.checkedBefore + Object.keys(state.votes).length;
-        $('s-km').textContent = total.toFixed(1);
+    $('s-km').textContent = total.toFixed(1);
     $('mode-bars').innerHTML = Object.entries(MODES).map(([k, m]) => `
       <div class="bar"><span>${icon(m.icon)} ${m.label}</span><div><i style="width:${(by[k] / max) * 100}%"></i></div><b>${by[k].toFixed(1)} km</b></div>`).join('');
-    $('s-routes').textContent = p.routes || 0; $('s-reports').textContent = p.reports; $('s-votes').textContent = checked;
+    $('s-reports').textContent = p.reports; $('s-votes').textContent = checked;
+    // [icon, name, what to do, how far you are, how far to go]
     const badges = [
-      ['steps', 'First steps', 'Travel 1 km', total >= 1],
-      ['compass', 'Navigator', 'Finish a guided route', (p.routes || 0) >= 1],
-      ['ten', '10 km club', 'Travel 10 km in total', total >= 10],
-      ['hundred', 'Century', 'Travel 100 km in total', total >= 100],
-      ['binoculars', 'Lookout', 'Post your first report', p.reports >= 1],
-      ['star', 'Community hero', 'Post 10 reports', p.reports >= 10],
-      ['stillThere', 'Fact checker', 'Respond to 5 reports', checked >= 5],
+      ['steps', 'First steps', 'Travel 1 km', total, 1],
+      ['compass', 'Navigator', 'Finish a guided route', p.routes || 0, 1],
+      ['ten', '10 km club', 'Travel 10 km in total', total, 10],
+      ['hundred', 'Century', 'Travel 100 km in total', total, 100],
+      ['binoculars', 'Lookout', 'Post your first report', p.reports, 1],
+      ['star', 'Community hero', 'Post 10 reports', p.reports, 10],
+      ['stillThere', 'Fact checker', 'Respond to 5 reports', checked, 5],
     ];
-    $('badges').innerHTML = badges.map(([e, n, d, got]) => `<li class="${got ? 'got' : ''}">${icon(e)}<b>${n}</b><span>${d}</span></li>`).join('');
+    const got = badges.filter(b => b[3] >= b[4]).length;
+    $('s-badges').textContent = `${got} of ${badges.length}`;
+    $('badges-sum').textContent = got === badges.length ? 'You have every one. Amazing!' : `You have ${got} of ${badges.length}.`;
+    $('badges').innerHTML = badges.map(([pic, name, what, have, need]) => `<li class="${have >= need ? 'got' : ''}">${icon(pic)}<b>${name}</b><span>${what}</span>
+      ${have >= need ? '<small>Done</small>' : `<div class="meter"><i style="width:${have / need * 100}%"></i></div><small>${Math.floor(have * 10) / 10} of ${need}</small>`}</li>`).join('');
   }
-
-  let resetArmed = false;
-  $('btn-reset').addEventListener('click', e => {
-    if (!resetArmed) { resetArmed = true; e.target.textContent = 'Tap again to erase'; setTimeout(() => { resetArmed = false; e.target.textContent = 'Reset all data'; }, 3000); return; }
-    try { localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); } catch (err) {}
-    location.reload();
-  });
+  $('btn-badges').addEventListener('click', () => { showTab('badges'); $('sheet-badges').scrollTop = 0; });
+  $('badges-back').addEventListener('click', () => showTab('profile'));
 
   // ---------- Start ----------
   state.alerts = state.alerts.filter(isLive); save();
@@ -1257,5 +1580,5 @@
   watchGps(); openCompass(); checkMessages();
 
   // Hooks for automated tests.
-  window.HeadsUp = { onPosition, state, planTo, respond, adminAction, get nav() { return nav; }, get myPos() { return myPos; }, get follow() { return follow; }, me, map };
+  window.HeadsUp = { onPosition, state, planTo, respond, adminAction, get nav() { return nav; }, get myPos() { return myPos; }, get follow() { return follow; }, get journey() { return journey; }, me, map };
 }

@@ -11,7 +11,7 @@ Walking, bike and wheelchair GPS with community alerts.
 - **GPS arrow** like a car sat-nav, in **3D tilted**, **flat 2D** or **street level** view (the button on the map, or Profile). Street level is the point-of-view one: the camera sits just behind you and looks up the street.
 - **Compass**: starts by itself when the app opens. iPhones only allow it after a tap, so there the loading screen has a Start button. A compass button shows while the map is turned; tap it to lock the map to north, tap again to unlock.
 - **Looking around**: touching the map pauses following and dragging lets go of it; the locate button brings you back.
-- **Map colours**: our own clean style with bold streets and grey footpaths that fade in as you zoom, in dark (default), light, or matching the phone.
+- **Map colours**: our own clean style with bold streets and grey footpaths that fade in as you zoom, in dark (default) or light.
 - **Five report types**, each with a matching cartoon icon:
   1. **Hazard**: optional note.
   2. **Lift out of order**
@@ -23,7 +23,13 @@ Walking, bike and wheelchair GPS with community alerts.
 - **Each report stores**: type, sub-type, note, location, time reported, reporter ID, and the Still there / Not there counts.
 - **Warnings only on approach**: a report pops up once, when it's ahead of you and within 100 m. Its pin pulses softly while you're within 100 m.
 - **Distance**: counted automatically while the app has your location, per travel mode. No trips to start or finish. Ignores poor GPS fixes, standing still, and speeds over about 32 km/h (cars, trains). A web app can only count while it's open on screen.
-- **Profile**: travel mode, map view, km travelled, routes finished, reports posted and checked, badges.
+- **Search**: matches near you come first, with how far away they are. "Office works" also finds "Officeworks".
+- **Public transport**:
+  - **Transport tab**: stops and stations near you (or search for any), each with its next departures, and every stop of a service with its route on the map. Tapping a stop on the map opens its times too.
+  - **Trips**: the route preview compares going by yourself with public transport. Pick a trip and Go guides you to the stop, says what to catch and when to get off, then guides you the rest of the way. A button moves on by hand for tunnels and poor GPS.
+  - **Live times** (green dot) wherever the operator shares them: delays, platforms and cancellations, refreshed every 30 seconds. Otherwise the timetable.
+  - Wheelchair trips ask for step-free ones, check the parts outside stations for stairs, and say when a service's access isn't confirmed. Lifts inside stations aren't checked.
+- **Profile**: travel mode, map view, km travelled, reports posted and checked. **Achievements** have their own page, with progress for each badge.
 - **Animations**: short CSS animations throughout; with the phone's "reduce motion" setting on they become simple fades.
 - **Access alerts** (automatic, nothing to vote on): stairs, no footpath, unpaved, steep, narrow gate (red) and maybe no footpath (amber: none is recorded). Everyone gets them, navigating or not, on the route or beside it. As you come up to one, that stretch pulses softly on the map and a small note stays up until you're past it.
 - **Mute button** on the directions card. The app only speaks while navigating.
@@ -48,6 +54,7 @@ Everything is saved **only on the device** for now (browser localStorage). The s
 | Search on Enter | Nominatim (nominatim.openstreetmap.org) | Max 1 request per second; fine for testing, not for a big public launch |
 | Directions | Valhalla (valhalla1.openstreetmap.de) | Has a wheelchair profile, prefers footpaths, can avoid points, and says where the stairs are |
 | Access alerts | Overpass (overpass-api.de) | Adds slopes, gates and "no footpath" records; without it, spots come from the map alone |
+| Timetables, live times and trips | Transitous (api.transitous.org) | Combines operators' published timetables (GTFS) and live updates (GTFS-Realtime) |
 | Backup directions | OSRM (routing.openstreetmap.de) | Walking and bike only |
 
 These public servers are run by volunteers and are meant for light use. Before a big public launch, move to a paid plan (e.g. Stadia Maps, MapTiler, or your own Valhalla server).
@@ -75,6 +82,7 @@ GPS only works over `https://` (or localhost). The easiest way to try it on your
 | `js/icons.js` | The cartoon icon set used everywhere |
 | `icons/` | App icons for the home screen |
 | `js/geo.js` | Distance maths, address search, directions |
+| `js/transit.js` | Timetables, live departures and public transport trips |
 | `js/mapstyle.js` | The map's dark and light styles |
 | `js/spots.js` | Finds stairs, missing footpaths and so on for the access alerts |
 | `js/app.js` | Map, GPS arrow, navigation, alerts, reporting, profile |

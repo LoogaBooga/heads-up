@@ -93,25 +93,62 @@ const Geo = (() => {
 
   // ---------- Address search ----------
   // Photon: made for search-as-you-type. Nominatim: used when you press search.
-  async function photon(q, near) {
-    const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near[0]}&lon=${near[1]}&limit=6&lang=en&bbox=112,-44,154,-10`;
+  const NEARBY = 0.5;   // degrees each way, about 50 km
+  const boxAround = p => [p[1] - NEARBY, p[0] - NEARBY, p[1] + NEARBY, p[0] + NEARBY].map(x => x.toFixed(3)).join(',');
+  const PLACES = ['city', 'town', 'suburb', 'village', 'state'];
+  async function photon(q, near, box = '112,-44,154,-10') {
+    const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near[0]}&lon=${near[1]}&zoom=12&location_bias_scale=0.1&limit=10&lang=en&bbox=${box}`;
     const d = await getJSON(u, 5000);
     return d.features.map(f => {
       const p = f.properties, street = p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street;
       const name = p.name || street || p.city || 'Place';
       const detail = [p.name && street, p.district || p.locality, p.city, p.state].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ');
-      return { name, detail, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
+      return { name, detail, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], town: p.osm_key === 'place' && PLACES.includes(p.osm_value) };
     });
   }
-  async function nominatim(q, near) {
-    const box = [near[1] - 0.6, near[0] + 0.6, near[1] + 0.6, near[0] - 0.6].join(',');
-    const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=au&limit=6&viewbox=${box}&q=${encodeURIComponent(q)}`;
+  async function nominatim(q, near, bounded) {
+    const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=au&limit=10&viewbox=${boxAround(near)}${bounded ? '&bounded=1' : ''}&q=${encodeURIComponent(q)}`;
     const d = await getJSON(u, 8000);
     return d.map(r => {
       const parts = r.display_name.split(', ');
-      return { name: r.name || parts[0], detail: parts.slice(1, 4).join(', '), lat: +r.lat, lng: +r.lon };
+      return { name: r.name || parts[0], detail: parts.slice(1, 4).join(', '), lat: +r.lat, lng: +r.lon, town: PLACES.includes(r.addresstype) };
     });
   }
+
+  // "Office works" and "Officeworks" are the same thing to a person.
+  const words = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const named = (q, r) => words(r.name).join('').includes(words(q).join(''));   // just as typed, spaces aside
+  function matches(q, r) {
+    const want = words(q), have = words(r.name + ' ' + r.detail);
+    return named(q, r) || want.every(w => have.some(h => h.startsWith(w)));
+  }
+  // Best first: a town you typed the whole name of, then names just as you typed them, then the same words
+  // anywhere ("smith street camden"), each nearest first. Loose matches (spelling mistakes) only if there's nothing better.
+  function rank(q, list, near) {
+    const typed = words(q).join(''), tier = r => r.town && words(r.name).join('') === typed ? 0 : named(q, r) ? 1 : matches(q, r) ? 2 : 3;
+    const out = [];
+    for (const r of list.map(r => ({ ...r, away: metres(near, [r.lat, r.lng]), tier: tier(r) })).sort((a, b) => a.tier - b.tier || a.away - b.away)) {
+      if (!out.some(x => x.name === r.name && metres([x.lat, x.lng], [r.lat, r.lng]) < 80)) out.push(r);
+    }
+    // Found it around here? Then the ones in other states are just clutter. Same for loose matches.
+    const good = out.filter(r => r.tier < 3), close = good.some(r => r.tier > 0 && r.away < 50000);
+    return (close ? good.filter(r => r.tier === 0 || r.away < 200000) : good.length ? good : out).slice(0, 6).map(({ name, detail, lat, lng, away }) => ({ name, detail, lat, lng, away }));
+  }
+  // Looks around you first and in the rest of the country at the same time. pressed: search was pressed,
+  // so also try the slower, more thorough search.
+  async function search(q, near, pressed) {
+    const box = boxAround(near), joined = words(q).join(''), split = words(q).length > 1 && !/\d/.test(q);
+    const quiet = p => p.catch(() => []);
+    const [local, wide] = await Promise.all([quiet(photon(q, near, box)), quiet(photon(q, near))]);
+    const all = [...local, ...wide];
+    const found = (test = matches) => all.some(r => test(q, r) && metres(near, [r.lat, r.lng]) < 50000);
+    if (!found(named) && split) all.push(...await quiet(photon(joined, near, box)));
+    if (pressed && !found()) all.push(...await quiet(nominatim(q, near, true)));
+    if (pressed && !found(named) && split) { await wait(1100); all.push(...await quiet(nominatim(joined, near, true))); }   // it allows one search a second
+    if (pressed && !wide.length) { await wait(1100); all.push(...await quiet(nominatim(q, near))); }   // the rest of the country, if the first service is down
+    return rank(q, all, near);
+  }
+  const wait = t => new Promise(r => setTimeout(r, t));
 
   // ---------- Routing ----------
   // Turn direction names, drawn by ICON.turn().
@@ -217,5 +254,5 @@ const Geo = (() => {
     return prepare(Object.assign(await osrm(from, to, mode), { avoided: 0, checked: false }));
   }
 
-  return { ll, metres, bearing, angleDiff, ahead, circle, decode, nearest, snap, photon, nominatim, route };
+  return { ll, metres, bearing, angleDiff, ahead, circle, decode, nearest, snap, prepare, getJSON, matches, search, route };
 })();
