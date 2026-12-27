@@ -71,6 +71,8 @@ python3 -m http.server 8000
 
 GPS only works over `https://` (or localhost). The easiest way to try it on your phone is GitHub Pages: push this folder to a GitHub repo, then Settings → Pages → Deploy from branch → `main`. On your phone, open the link and use "Add to Home Screen".
 
+**When you change a file in `css/` or `js/`**, raise the `?v=` number on all of them in `index.html`. Phones keep old copies for about 10 minutes, and a new page with old files gets stuck on the loading screen.
+
 ## Files
 
 | File | What's in it |
